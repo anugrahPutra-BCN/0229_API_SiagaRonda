@@ -1,0 +1,230 @@
+# SiagaRonda API
+
+Backend REST API untuk aplikasi SiagaRonda — pengelolaan data warga, jadwal ronda,
+kehadiran, tukar giliran, catatan kejadian, serta rekap dan ekspor CSV.
+
+- **Repo mobile:** `4NIMBelakang_SiagaRonda`
+- **Repo API:** `4NIMBelakang_API_SiagaRonda`
+
+## Teknologi
+
+| Komponen | Teknologi |
+|---|---|
+| Runtime | Node.js 20+ |
+| Framework | Express |
+| Database | MySQL 8 (dikembangkan dengan MySQL/MariaDB XAMPP) |
+| Autentikasi | JWT access token 15 menit + refresh token 7 hari |
+| Password | bcrypt (`bcryptjs`) |
+| Driver | `mysql2` |
+| Zona waktu | WIB (UTC+7) |
+
+## Status Fitur
+
+Diperbarui setiap minggu. Status: ⬜ belum · 🟡 berjalan · ✅ selesai.
+
+| Fitur | FR | Prioritas | Status |
+|---|---|---|---|
+| Autentikasi & Hak Akses | AUTH-01…12 | High | ✅ |
+| Manajemen Data Warga | WRG-01…06 | High | ✅ |
+| Manajemen Jadwal Ronda | JDW-01…08 | High | ✅ |
+| Manajemen Kehadiran | ABS-01…07 | High | ✅ |
+| Manajemen Tukar Giliran | TKG-01…09 | High | ✅ |
+| Manajemen Catatan Kejadian | CKJ-01…10 | High | ✅ |
+| Ekspor & Rekap Kehadiran | REK-01…08 | Medium | ✅ |
+
+## Progress Mingguan (Pertemuan 9–16)
+
+| Pertemuan | Minggu | Fokus | Status |
+|---|---|---|---|
+| 9 | — | Analisis kebutuhan berdasarkan SRS | ✅ |
+| 10 | — | Perancangan alur use case & hak akses | ✅ |
+| 11 | — | Perancangan ERD & kontrak REST API | ✅ |
+| 12 | — | Penyiapan lingkungan (Node.js, MySQL, Android Studio) | ✅ |
+| 13 | 13 | Fondasi API: skema, seed, auth, seluruh CRUDS, rekap CSV | ✅ |
+| 14 | 14 | Integrasi API dengan aplikasi Android (repo mobile) | ⬜ |
+| 15 | 15 | Pengujian integrasi & perbaikan | ⬜ |
+| 16 | 16 | Finalisasi, dokumentasi, demo | ⬜ |
+
+> Catatan: entri pertemuan 9–12 merupakan fase analisis & desain (dokumen SRS,
+> ERD, dan kontrak API). Sesuaikan dengan aktivitas aktual bila berbeda.
+
+### Log Minggu 13
+
+| Hari | Fokus | Status |
+|---|---|---|
+| 1 | Skema database, seed, skeleton Express, ERD | ✅ |
+| 2 | Login, refresh (rotasi), logout (revoke), `/me`, middleware JWT + role | ✅ |
+| 3 | CRUDS Warga, Jadwal Ronda, dan Kehadiran | ✅ |
+| 4 | Tukar Giliran, Catatan Kejadian, Rekap CSV, pengujian end-to-end | ✅ |
+
+## Struktur Repositori
+
+```text
+api/
+├── db/
+│   ├── schema.sql        # 7 tabel + foreign key + unique constraint
+│   ├── apply-schema.js   # npm run db:schema
+│   └── seed.js           # npm run db:seed
+├── docs/
+│   └── ERD.md            # ERD + data dictionary
+├── src/
+│   ├── config/
+│   │   ├── db.js         # connection pool MySQL (WIB)
+│   │   └── env.js        # konfigurasi JWT
+│   ├── controllers/      # auth, warga, jadwal, kehadiran, tukar, catatan, rekap
+│   ├── middleware/
+│   │   ├── auth.js       # authenticate + authorize(role)
+│   │   └── error.js      # 404 + error handler
+│   ├── routes/           # pemetaan endpoint per grup
+│   ├── utils/            # JWT, tanggal, CSV, validasi, error
+│   └── index.js          # Express + /health
+├── .env.example
+├── package.json
+└── README.md
+```
+
+## Cara Menjalankan
+
+### 1. Database
+
+Pilihan A — XAMPP (dipakai saat pengembangan):
+
+1. Jalankan **MySQL** dari XAMPP Control Panel.
+2. Pada `.env`, gunakan `DB_USER=root` dan `DB_PASSWORD=` (default XAMPP).
+
+Pilihan B — MySQL 8 lokal: sesuaikan `DB_HOST`, `DB_PORT`, `DB_USER`,
+`DB_PASSWORD` di `.env`.
+
+### 2. Backend
+
+```bash
+npm install
+copy .env.example .env     # Windows
+npm run db:setup           # schema + seed
+npm run dev
+```
+
+Verifikasi:
+
+```bash
+curl http://localhost:3000/health
+curl http://localhost:3000/health/db
+```
+
+### Akun seed
+
+| Role | Username | Password default |
+|---|---|---|
+| Ketua RT | `ketuart` | `KetuaRT123!` |
+| Warga | `warga01` … `warga08` | `Warga123!` |
+
+> Ganti password default sebelum demo/pengumpulan.
+
+## Daftar Endpoint
+
+Semua endpoint selain auth dan health memerlukan header
+`Authorization: Bearer <accessToken>`.
+
+### Auth
+
+| Method | Endpoint | Akses | Keterangan |
+|---|---|---|---|
+| POST | `/api/auth/login` | Publik | Login username + password |
+| POST | `/api/auth/refresh` | Publik | Rotasi refresh token |
+| POST | `/api/auth/logout` | Publik | Mencabut refresh token |
+| GET | `/api/auth/me` | Login | Profil pengguna aktif |
+
+### Warga
+
+| Method | Endpoint | Akses | Keterangan |
+|---|---|---|---|
+| GET | `/api/warga?search=&includeInactive=1` | Ketua RT | Daftar + pencarian warga |
+| POST | `/api/warga` | Ketua RT | Tambah warga sekaligus akun login |
+| GET | `/api/warga/:id` | Ketua RT | Detail warga |
+| PUT | `/api/warga/:id` | Ketua RT | Ubah data warga |
+| DELETE | `/api/warga/:id` | Ketua RT | Hapus/nonaktifkan warga |
+
+### Jadwal Ronda
+
+| Method | Endpoint | Akses | Keterangan |
+|---|---|---|---|
+| GET | `/api/jadwal?tanggal=&shift=&status=&search=` | Ketua RT | Daftar + pencarian jadwal |
+| GET | `/api/jadwal/saya` | Login | Jadwal milik warga yang login |
+| GET | `/api/jadwal/:id` | Login | Detail jadwal (warga hanya jadwalnya) |
+| POST | `/api/jadwal` | Ketua RT | Buat jadwal + peserta |
+| PUT | `/api/jadwal/:id` | Ketua RT | Ubah jadwal/peserta |
+| DELETE | `/api/jadwal/:id` | Ketua RT | Hapus jadwal (cascade) |
+
+### Kehadiran
+
+| Method | Endpoint | Akses | Keterangan |
+|---|---|---|---|
+| GET | `/api/kehadiran?jadwalId=&userId=&status=&tanggal=&periode=&search=` | Ketua RT | Daftar + pencarian kehadiran |
+| GET | `/api/kehadiran/jadwal/:jadwalId` | Ketua RT | Peserta jadwal + status kehadiran |
+| GET | `/api/kehadiran/saya?periode=&status=` | Login | Riwayat kehadiran sendiri |
+| GET | `/api/kehadiran/:id` | Ketua RT / pemilik | Detail kehadiran |
+| POST | `/api/kehadiran` | Ketua RT | Catat kehadiran |
+| PUT | `/api/kehadiran/:id` | Ketua RT | Ubah kehadiran |
+| DELETE | `/api/kehadiran/:id` | Ketua RT | Hapus kehadiran |
+
+### Tukar Giliran
+
+| Method | Endpoint | Akses | Keterangan |
+|---|---|---|---|
+| GET | `/api/tukar?status=&peran=&jadwalId=&periode=&search=` | Login | Daftar sesuai hak akses |
+| GET | `/api/tukar/kandidat/:jadwalId` | Login | Calon pengganti yang tidak bentrok |
+| GET | `/api/tukar/:id` | Login | Detail pengajuan |
+| POST | `/api/tukar` | Warga | Ajukan tukar giliran |
+| PUT | `/api/tukar/:id` | Warga pengaju | Ubah pengajuan selama menunggu |
+| DELETE | `/api/tukar/:id` | Warga pengaju | Batalkan pengajuan |
+| POST | `/api/tukar/:id/setujui` | Calon pengganti | Setujui + pindahkan penugasan |
+| POST | `/api/tukar/:id/tolak` | Calon pengganti | Tolak pengajuan |
+
+### Catatan Kejadian
+
+| Method | Endpoint | Akses | Keterangan |
+|---|---|---|---|
+| GET | `/api/catatan?search=&periode=&from=&to=&limit=&offset=` | Login | Daftar + pencarian catatan |
+| GET | `/api/catatan/:id` | Login | Detail catatan |
+| POST | `/api/catatan` | Warga | Buat catatan |
+| PUT | `/api/catatan/:id` | Warga pemilik | Ubah catatan |
+| DELETE | `/api/catatan/:id` | Warga pemilik | Hapus catatan |
+
+> Foto tidak dikirim ke server. API hanya menyimpan `fotoNama`; berkas foto
+> disimpan pada penyimpanan lokal perangkat pembuat (FR-CKJ-07/10).
+
+### Rekap & Ekspor
+
+| Method | Endpoint | Akses | Keterangan |
+|---|---|---|---|
+| GET | `/api/rekap?periode=YYYY-MM` | Ketua RT | Ringkasan + rekap per warga |
+| GET | `/api/rekap/detail?periode=YYYY-MM` | Ketua RT | Rincian penugasan dan kehadiran |
+| GET | `/api/rekap/export?periode=YYYY-MM` | Ketua RT | Unduh CSV `rekap_ronda_YYYY-MM.csv` |
+
+> Berkas CSV disimpan aplikasi Android pada penyimpanan lokal perangkat
+> (FR-REK-03). API hanya menghasilkan isi CSV. Periode tanpa data menghasilkan
+> **404** dengan pesan, sehingga aplikasi tidak membuat berkas kosong (FR-REK-08).
+
+## Keputusan Desain
+
+| Topik | Keputusan |
+|---|---|
+| Persetujuan tukar giliran | Dilakukan **calon pengganti**; Ketua RT hanya memantau (FR-TKG-05/08) |
+| Pembatalan tukar | Baris pengajuan dihapus selama status `menunggu` (FR-TKG-04) |
+| Status kehadiran | `hadir`, `izin`, `sakit`, `tidak_hadir` (SRS tidak merinci nilai) |
+| Hapus warga | Ditolak bila masih punya jadwal mendatang; jika punya riwayat, dinonaktifkan (`is_active=0`) |
+| Foto catatan | Hanya nama berkas disimpan di database; foto tetap di perangkat |
+| Zona waktu | Seluruh tanggal/jam memakai WIB (UTC+7) |
+
+## Pengujian
+
+Pengujian end-to-end manual mencakup **58 skenario** pada seluruh grup endpoint:
+login, rotasi refresh token, guard role, CRUDS warga/jadwal/kehadiran, bentrok
+jadwal, alur persetujuan tukar giliran, hak milik catatan, rekap, ekspor CSV,
+cascade delete, dan logout. Hasil terakhir: **58 lulus**.
+
+## Konvensi Commit
+
+`tipe(scope): deskripsi` — contoh: `feat(auth): tambah endpoint login`.
+
+Tipe: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`.

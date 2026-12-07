@@ -1,0 +1,29 @@
+{
+  "name": "siagaronda-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "REST API SiagaRonda — pengelolaan ronda lingkungan RT",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "db:schema": "node db/apply-schema.js",
+    "db:seed": "node db/seed.js",
+    "db:setup": "npm run db:schema && npm run db:seed",
+    "test:e2e": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/e2e.ps1"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.12.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}
