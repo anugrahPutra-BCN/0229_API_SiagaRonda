@@ -25,7 +25,7 @@ kehadiran, tukar giliran, catatan kejadian, serta rekap dan ekspor CSV.
 | [`docs/ERD.md`](docs/ERD.md) | ERD, data dictionary, dan aturan integritas |
 | [`docs/API.md`](docs/API.md) | Kontrak request/response untuk aplikasi Android |
 | [`docs/PEMETAAN_FR.md`](docs/PEMETAAN_FR.md) | Pemetaan setiap FR SRS ke implementasi |
-| [`tests/e2e.ps1`](tests/e2e.ps1) | Skrip uji end-to-end 58 skenario |
+| [`tests/e2e.ps1`](tests/e2e.ps1) | Skrip uji end-to-end 61 skenario |
 
 ## Status Fitur
 
@@ -90,7 +90,7 @@ api/
 │   ├── utils/            # JWT, tanggal, CSV, validasi, error
 │   └── index.js          # Express + /health
 ├── tests/
-│   └── e2e.ps1           # uji end-to-end 58 skenario
+│   └── e2e.ps1           # uji end-to-end 61 skenario
 ├── .env.example
 ├── package.json
 └── README.md
@@ -231,10 +231,10 @@ Semua endpoint selain auth dan health memerlukan header
 
 ## Pengujian
 
-Pengujian end-to-end manual mencakup **58 skenario** pada seluruh grup endpoint:
+Pengujian end-to-end manual mencakup **61 skenario** pada seluruh grup endpoint:
 login, rotasi refresh token, guard role, CRUDS warga/jadwal/kehadiran, bentrok
 jadwal, alur persetujuan tukar giliran, hak milik catatan, rekap, ekspor CSV,
-cascade delete, dan logout. Hasil terakhir: **58 lulus**.
+cascade delete, dan logout. Hasil terakhir: **61 lulus**.
 
 ## Konvensi Commit
 

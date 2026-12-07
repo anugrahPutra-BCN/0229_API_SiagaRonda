@@ -280,6 +280,29 @@ try {
   Check 'Periode kosong tidak membuat berkas (404)' ($emptyExport.status -eq 404 -and $emptyExport.body.message -like '*tidak dibuat*')
 
   Write-Output '=== ATURAN HAPUS ==='
+  # Pengganti yang masih punya pengajuan menunggu harus dinonaktifkan (soft)
+  # dan pengajuannya otomatis ditolak agar tidak menggantung.
+  $gantiUser = 'pengganti' + (Get-Date).ToString('MMddHHmmss')
+  $gantiWarga = Call POST '/api/warga' $kt @{
+    nama = 'Pengganti Uji'; username = $gantiUser; password = 'Warga123!'
+    noHp = '081266666666'; alamat = 'Blok Uji No. 12'
+  }
+  $gantiId = $gantiWarga.body.data.id
+  $jadwalGanti = Call POST '/api/jadwal' $kt @{
+    tanggal = (Get-Date).AddDays(6).ToString('yyyy-MM-dd'); shift = 'shift_1'; pos = 'Pos Uji'
+    peserta = @($ids['warga01'])
+  }
+  $tukarGanti = Call POST '/api/tukar' $t1 @{
+    jadwalId = $jadwalGanti.body.data.id; penggantiId = $gantiId; alasan = 'Uji nonaktif pengganti'
+  }
+  Check 'Pengajuan tukar untuk pengganti uji dibuat (201)' ($tukarGanti.status -eq 201)
+  $hapusGanti = Call DELETE "/api/warga/$gantiId" $kt
+  Check 'Warga dengan riwayat tukar dinonaktifkan (soft)' ($hapusGanti.ok -and $hapusGanti.body.data.mode -eq 'soft')
+  $tukarDitolak = Call GET '/api/tukar?status=ditolak' $kt
+  $barisDitolak = @($tukarDitolak.body.data | Where-Object { $_.id -eq $tukarGanti.body.data.id })
+  Check 'Pengajuan menunggu otomatis ditolak saat pengganti dinonaktifkan' ($barisDitolak.Count -eq 1 -and $barisDitolak[0].status -eq 'ditolak')
+  $null = Call DELETE "/api/jadwal/$($jadwalGanti.body.data.id)" $kt
+
   $hapusWarga = Call DELETE "/api/warga/$($ids['warga03'])" $kt
   Check 'Warga dengan jadwal mendatang tidak dapat dihapus (409)' ($hapusWarga.status -eq 409)
 

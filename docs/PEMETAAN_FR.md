@@ -83,7 +83,9 @@ status kehadiran; empat nilai ini dipakai agar rekap dapat dihitung.
 
 Ketua RT hanya dapat melihat dan mencari seluruh pengajuan (TKG-08). Ini
 mengikuti bagian 3.5.3 SRS, bukan deskripsi UI 4.1 yang menyebut Ketua RT dapat
-menyetujui/menolak.
+menyetujui/menolak. Bila warga dinonaktifkan, pengajuan tukar yang masih
+`menunggu` dan melibatkan warga tersebut otomatis berstatus `ditolak` agar
+tidak menggantung.
 
 ## F. Manajemen Catatan Kejadian (CKJ)
 

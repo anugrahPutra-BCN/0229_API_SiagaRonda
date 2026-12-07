@@ -259,6 +259,15 @@ const remove = asyncHandler(async (req, res) => {
       [id]
     );
 
+    // Pengajuan tukar yang masih menunggu tidak boleh menggantung
+    // setelah warga dihapus/dinonaktifkan.
+    await connection.execute(
+      `UPDATE tukar_giliran
+          SET status = 'ditolak', diputuskan_oleh = ?, diputuskan_at = NOW()
+        WHERE (pengaju_id = ? OR pengganti_id = ?) AND status = 'menunggu'`,
+      [req.user.sub, id, id]
+    );
+
     let mode = 'hard';
     if (totalHistory > 0) {
       mode = 'soft';
