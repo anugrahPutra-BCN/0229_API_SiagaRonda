@@ -22,6 +22,8 @@ SET NAMES utf8mb4;
 SET time_zone = '+07:00';
 
 SET FOREIGN_KEY_CHECKS = 0;
+-- Tabel versi desain sebelumnya (bila ada) dibersihkan agar
+-- migrasi ke skema lima tabel berjalan mulus.
 DROP TABLE IF EXISTS kehadiran;
 DROP TABLE IF EXISTS tukar_giliran;
 DROP TABLE IF EXISTS catatan_kejadian;
