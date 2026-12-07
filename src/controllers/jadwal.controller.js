@@ -288,7 +288,9 @@ const update = asyncHandler(async (req, res) => {
     if (!isValidDateOnly(tanggal)) {
       throw new HttpError(400, 'Format tanggal harus YYYY-MM-DD.');
     }
-    if (tanggal < todayWib()) {
+    // Tanggal baru tidak boleh lampau; tanggal lama tetap boleh diubah
+    // status/posnya meskipun jadwal sudah lewat.
+    if (tanggal !== oldTanggal && tanggal < todayWib()) {
       throw new HttpError(400, 'Tanggal jadwal tidak boleh sebelum hari ini.');
     }
 
