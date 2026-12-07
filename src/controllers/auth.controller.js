@@ -33,25 +33,17 @@ function buildAuthResponse(user) {
   };
 }
 
+/**
+ * Menyimpan satu sesi aktif per akun pada kolom `users`.
+ * Login baru menggantikan sesi lama (single active session).
+ */
 async function storeRefreshToken(connection, userId, token) {
   await connection.execute(
-    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
-     VALUES (?, ?, ?)`,
-    [userId, hashToken(token), tokenExpiryDate(token)]
+    `UPDATE users
+        SET refresh_token_hash = ?, refresh_token_expires_at = ?
+      WHERE id = ?`,
+    [hashToken(token), tokenExpiryDate(token), userId]
   );
-}
-
-async function findActiveUser(connection, userId) {
-  const [rows] = await connection.execute(
-    `SELECT id, nama, username, no_hp, alamat, role, is_active, deleted_at
-       FROM users WHERE id = ? LIMIT 1`,
-    [userId]
-  );
-  const user = rows[0];
-  if (!user || user.is_active !== 1 || user.deleted_at !== null) {
-    return null;
-  }
-  return user;
 }
 
 /**
@@ -130,17 +122,22 @@ async function refresh(req, res, next) {
     await connection.beginTransaction();
 
     const [rows] = await connection.execute(
-      `SELECT id, user_id, expires_at, revoked_at
-         FROM refresh_tokens
-        WHERE token_hash = ? LIMIT 1 FOR UPDATE`,
-      [hashToken(token)]
+      `SELECT id, nama, username, no_hp, alamat, role, is_active, deleted_at,
+              refresh_token_hash, refresh_token_expires_at
+         FROM users WHERE id = ? LIMIT 1 FOR UPDATE`,
+      [payload.sub]
     );
-    const stored = rows[0];
+    const user = rows[0];
+    const expired =
+      !user?.refresh_token_expires_at ||
+      new Date(user.refresh_token_expires_at).getTime() <= Date.now();
 
     if (
-      !stored ||
-      stored.revoked_at !== null ||
-      new Date(stored.expires_at).getTime() <= Date.now()
+      !user ||
+      user.is_active !== 1 ||
+      user.deleted_at !== null ||
+      user.refresh_token_hash !== hashToken(token) ||
+      expired
     ) {
       await connection.rollback();
       return res.status(401).json({
@@ -148,20 +145,6 @@ async function refresh(req, res, next) {
         message: 'Refresh token sudah tidak berlaku. Silakan login kembali.',
       });
     }
-
-    const user = await findActiveUser(connection, payload.sub);
-    if (!user) {
-      await connection.rollback();
-      return res.status(401).json({
-        status: 'error',
-        message: 'Akun tidak aktif. Silakan hubungi Ketua RT.',
-      });
-    }
-
-    await connection.execute(
-      'UPDATE refresh_tokens SET revoked_at = NOW() WHERE id = ?',
-      [stored.id]
-    );
 
     const response = buildAuthResponse(user);
     await storeRefreshToken(connection, user.id, response.refreshToken);
@@ -200,9 +183,9 @@ async function logout(req, res, next) {
 
   try {
     await pool.execute(
-      `UPDATE refresh_tokens
-          SET revoked_at = NOW()
-        WHERE token_hash = ? AND revoked_at IS NULL`,
+      `UPDATE users
+          SET refresh_token_hash = NULL, refresh_token_expires_at = NULL
+        WHERE refresh_token_hash = ?`,
       [hashToken(token)]
     );
     return res.json({ status: 'ok', message: 'Logout berhasil.' });

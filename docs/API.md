@@ -199,7 +199,9 @@ mendatang berstatus `terjadwal`.
 ```
 
 Nilai `shift`: `shift_1` (21.00–24.00) atau `shift_2` (00.00–03.00).
-`peserta` berisi ID warga, minimal satu.
+`peserta` berisi ID warga, minimal satu. Di database, daftar ID ini disimpan
+sebagai array JSON pada kolom `jadwal_ronda.peserta_ids` agar jumlah tabel tetap
+lima; bentuk request/response API tidak berubah.
 
 Response `201`:
 

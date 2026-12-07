@@ -3,6 +3,7 @@ const asyncHandler = require('../utils/async-handler');
 const HttpError = require('../utils/http-error');
 const { dateOnly, dateTime, todayWib, isValidPeriod } = require('../utils/datetime');
 const { parseId, requireText, requireEnum } = require('../utils/validate');
+const { parsePesertaIds, toJsonPeserta } = require('../utils/peserta');
 
 const STATUSES = ['menunggu', 'disetujui', 'ditolak'];
 
@@ -59,6 +60,15 @@ async function getRow(connection, id) {
   return rows[0] || null;
 }
 
+async function getJadwal(connection, jadwalId, forUpdate = false) {
+  const [rows] = await connection.execute(
+    `SELECT id, tanggal, shift, pos, status, peserta_ids
+       FROM jadwal_ronda WHERE id = ? LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`,
+    [jadwalId]
+  );
+  return rows[0] || null;
+}
+
 /**
  * Validasi aturan FR-TKG-09. Mengembalikan baris jadwal.
  * Dipakai saat membuat maupun memperbarui pengajuan.
@@ -67,12 +77,7 @@ async function validatePengajuan(
   connection,
   { jadwalId, pengajuId, penggantiId, alasan, excludeId = null }
 ) {
-  const [jadwalRows] = await connection.execute(
-    `SELECT id, tanggal, shift, pos, status
-       FROM jadwal_ronda WHERE id = ? LIMIT 1`,
-    [jadwalId]
-  );
-  const jadwal = jadwalRows[0];
+  const jadwal = await getJadwal(connection, jadwalId);
   if (!jadwal) throw new HttpError(404, 'Jadwal ronda tidak ditemukan.');
 
   const tanggal = dateOnly(jadwal.tanggal);
@@ -89,11 +94,8 @@ async function validatePengajuan(
     );
   }
 
-  const [membership] = await connection.execute(
-    'SELECT 1 FROM jadwal_peserta WHERE jadwal_id = ? AND user_id = ? LIMIT 1',
-    [jadwalId, pengajuId]
-  );
-  if (membership.length === 0) {
+  const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
+  if (!pesertaIds.includes(Number(pengajuId))) {
     throw new HttpError(
       403,
       'Jadwal ini bukan tanggung jawab Anda sehingga tidak dapat ditukar.'
@@ -115,12 +117,15 @@ async function validatePengajuan(
     throw new HttpError(400, 'Calon pengganti bukan warga aktif.');
   }
 
-  const [conflict] = await connection.execute(
-    `SELECT 1 FROM jadwal_peserta
-      WHERE user_id = ? AND tanggal = ? AND shift = ? LIMIT 1`,
-    [penggantiId, tanggal, jadwal.shift]
+  const [conflictRows] = await connection.execute(
+    `SELECT id, peserta_ids FROM jadwal_ronda
+      WHERE tanggal = ? AND shift = ?`,
+    [tanggal, jadwal.shift]
   );
-  if (conflict.length > 0) {
+  const conflict = conflictRows.some((row) =>
+    parsePesertaIds(row.peserta_ids).includes(Number(penggantiId))
+  );
+  if (conflict) {
     throw new HttpError(
       409,
       'Calon pengganti sudah memiliki jadwal ronda pada tanggal dan shift yang sama.'
@@ -224,42 +229,40 @@ const detail = asyncHandler(async (req, res) => {
 const kandidat = asyncHandler(async (req, res) => {
   const jadwalId = parseId(req.params.jadwalId, 'ID jadwal');
 
+  const jadwal = await getJadwal(pool, jadwalId);
+  if (!jadwal) throw new HttpError(404, 'Jadwal ronda tidak ditemukan.');
+
   if (req.user.role === 'warga') {
-    const [membership] = await pool.execute(
-      'SELECT 1 FROM jadwal_peserta WHERE jadwal_id = ? AND user_id = ? LIMIT 1',
-      [jadwalId, req.user.sub]
-    );
-    if (membership.length === 0) {
+    const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
+    if (!pesertaIds.includes(Number(req.user.sub))) {
       throw new HttpError(403, 'Jadwal ini bukan tanggung jawab Anda.');
     }
   }
 
-  const [jadwalRows] = await pool.execute(
-    'SELECT id, tanggal, shift FROM jadwal_ronda WHERE id = ? LIMIT 1',
-    [jadwalId]
-  );
-  const jadwal = jadwalRows[0];
-  if (!jadwal) throw new HttpError(404, 'Jadwal ronda tidak ditemukan.');
-
   const tanggal = dateOnly(jadwal.tanggal);
-  const [rows] = await pool.execute(
+
+  const [wargaRows] = await pool.execute(
     `SELECT u.id, u.nama, u.username, u.no_hp
        FROM users u
       WHERE u.role = 'warga'
         AND u.is_active = 1
         AND u.deleted_at IS NULL
         AND u.id <> ?
-        AND NOT EXISTS (
-          SELECT 1 FROM jadwal_peserta jp
-           WHERE jp.jadwal_id = ? AND jp.user_id = u.id
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM jadwal_peserta jx
-           WHERE jx.user_id = u.id AND jx.tanggal = ? AND jx.shift = ?
-        )
       ORDER BY u.nama ASC`,
-    [req.user.sub, jadwalId, tanggal, jadwal.shift]
+    [req.user.sub]
   );
+
+  const [sehariRows] = await pool.execute(
+    `SELECT peserta_ids FROM jadwal_ronda
+      WHERE tanggal = ? AND shift = ?`,
+    [tanggal, jadwal.shift]
+  );
+  const occupied = new Set();
+  for (const row of sehariRows) {
+    for (const userId of parsePesertaIds(row.peserta_ids)) occupied.add(userId);
+  }
+
+  const rows = wargaRows.filter((user) => !occupied.has(Number(user.id)));
 
   return res.json({
     status: 'ok',
@@ -428,10 +431,7 @@ const setujui = asyncHandler(async (req, res) => {
     await connection.beginTransaction();
 
     const [rows] = await connection.execute(
-      `SELECT t.*, j.tanggal, j.shift, j.status AS jadwal_status
-         FROM tukar_giliran t
-         JOIN jadwal_ronda j ON j.id = t.jadwal_id
-        WHERE t.id = ? FOR UPDATE`,
+      'SELECT * FROM tukar_giliran WHERE id = ? FOR UPDATE',
       [id]
     );
     const pengajuan = rows[0];
@@ -447,40 +447,40 @@ const setujui = asyncHandler(async (req, res) => {
       throw new HttpError(409, 'Pengajuan ini sudah diputuskan sebelumnya.');
     }
 
-    const tanggal = dateOnly(pengajuan.tanggal);
+    const jadwal = await getJadwal(connection, pengajuan.jadwal_id, true);
+    if (!jadwal) throw new HttpError(404, 'Jadwal ronda tidak ditemukan.');
+
+    const tanggal = dateOnly(jadwal.tanggal);
     if (tanggal < todayWib()) {
       throw new HttpError(409, 'Jadwal ronda sudah terlewati.');
     }
-    if (pengajuan.jadwal_status !== 'terjadwal') {
+    if (jadwal.status !== 'terjadwal') {
       throw new HttpError(409, 'Jadwal ronda tidak lagi berstatus terjadwal.');
     }
 
-    const [pengajuRows] = await connection.execute(
-      'SELECT id FROM jadwal_peserta WHERE jadwal_id = ? AND user_id = ? LIMIT 1',
-      [pengajuan.jadwal_id, pengajuan.pengaju_id]
-    );
-    if (pengajuRows.length === 0) {
+    const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
+    const pengajuId = Number(pengajuan.pengaju_id);
+    const penggantiId = Number(pengajuan.pengganti_id);
+
+    if (!pesertaIds.includes(pengajuId)) {
       throw new HttpError(
         409,
         'Pengaju sudah tidak tercatat pada jadwal ini sehingga pengajuan tidak dapat diproses.'
       );
     }
-
-    const [penggantiRows] = await connection.execute(
-      'SELECT id FROM jadwal_peserta WHERE jadwal_id = ? AND user_id = ? LIMIT 1',
-      [pengajuan.jadwal_id, pengajuan.pengganti_id]
-    );
-    if (penggantiRows.length > 0) {
+    if (pesertaIds.includes(penggantiId)) {
       throw new HttpError(409, 'Anda sudah tercatat sebagai peserta pada jadwal ini.');
     }
 
-    const [conflict] = await connection.execute(
-      `SELECT 1 FROM jadwal_peserta
-        WHERE user_id = ? AND tanggal = ? AND shift = ? AND jadwal_id <> ?
-        LIMIT 1`,
-      [pengajuan.pengganti_id, tanggal, pengajuan.shift, pengajuan.jadwal_id]
+    const [conflictRows] = await connection.execute(
+      `SELECT id, peserta_ids FROM jadwal_ronda
+        WHERE tanggal = ? AND shift = ? AND id <> ?`,
+      [tanggal, jadwal.shift, jadwal.id]
     );
-    if (conflict.length > 0) {
+    const conflict = conflictRows.some((row) =>
+      parsePesertaIds(row.peserta_ids).includes(penggantiId)
+    );
+    if (conflict) {
       throw new HttpError(
         409,
         'Anda sudah memiliki jadwal ronda pada tanggal dan shift yang sama.'
@@ -488,25 +488,28 @@ const setujui = asyncHandler(async (req, res) => {
     }
 
     // Ganti peserta pengaju dengan pengganti.
+    const updatedIds = pesertaIds.map((userId) =>
+      userId === pengajuId ? penggantiId : userId
+    );
     await connection.execute(
-      'UPDATE jadwal_peserta SET user_id = ? WHERE jadwal_id = ? AND user_id = ?',
-      [pengajuan.pengganti_id, pengajuan.jadwal_id, pengajuan.pengaju_id]
+      'UPDATE jadwal_ronda SET peserta_ids = ? WHERE id = ?',
+      [toJsonPeserta(updatedIds), jadwal.id]
     );
 
     // Sesuaikan data kehadiran terkait.
     const [attendancePengganti] = await connection.execute(
       'SELECT id FROM kehadiran WHERE jadwal_id = ? AND user_id = ? LIMIT 1',
-      [pengajuan.jadwal_id, pengajuan.pengganti_id]
+      [jadwal.id, penggantiId]
     );
     if (attendancePengganti.length > 0) {
       await connection.execute(
         'DELETE FROM kehadiran WHERE jadwal_id = ? AND user_id = ?',
-        [pengajuan.jadwal_id, pengajuan.pengaju_id]
+        [jadwal.id, pengajuId]
       );
     } else {
       await connection.execute(
         'UPDATE kehadiran SET user_id = ? WHERE jadwal_id = ? AND user_id = ?',
-        [pengajuan.pengganti_id, pengajuan.jadwal_id, pengajuan.pengaju_id]
+        [penggantiId, jadwal.id, pengajuId]
       );
     }
 
@@ -522,7 +525,7 @@ const setujui = asyncHandler(async (req, res) => {
       `UPDATE tukar_giliran
           SET status = 'ditolak', diputuskan_oleh = ?, diputuskan_at = NOW()
         WHERE jadwal_id = ? AND id <> ? AND status = 'menunggu'`,
-      [req.user.sub, pengajuan.jadwal_id, id]
+      [req.user.sub, jadwal.id, id]
     );
 
     await connection.commit();

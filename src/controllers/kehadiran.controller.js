@@ -3,6 +3,7 @@ const asyncHandler = require('../utils/async-handler');
 const HttpError = require('../utils/http-error');
 const { dateOnly, dateTime, isValidDateOnly, isValidPeriod } = require('../utils/datetime');
 const { parseId, optionalText, requireEnum } = require('../utils/validate');
+const { parsePesertaIds } = require('../utils/peserta');
 
 const STATUSES = ['hadir', 'izin', 'sakit', 'tidak_hadir'];
 const STATUS_LABELS = {
@@ -36,20 +37,16 @@ function serialize(row) {
 
 async function findJadwal(connection, jadwalId) {
   const [rows] = await connection.execute(
-    `SELECT id, tanggal, shift, pos, status
+    `SELECT id, tanggal, shift, pos, status, peserta_ids
        FROM jadwal_ronda WHERE id = ? LIMIT 1`,
     [jadwalId]
   );
   return rows[0] || null;
 }
 
-async function ensureParticipant(connection, jadwalId, userId) {
-  const [rows] = await connection.execute(
-    `SELECT 1 FROM jadwal_peserta
-      WHERE jadwal_id = ? AND user_id = ? LIMIT 1`,
-    [jadwalId, userId]
-  );
-  if (rows.length === 0) {
+function ensureParticipant(jadwal, userId) {
+  const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
+  if (!pesertaIds.includes(Number(userId))) {
     throw new HttpError(
       400,
       'Warga tersebut tidak tercatat sebagai peserta pada jadwal ini.'
@@ -181,17 +178,40 @@ const byJadwal = asyncHandler(async (req, res) => {
   const jadwal = await findJadwal(pool, jadwalId);
   if (!jadwal) throw new HttpError(404, 'Jadwal ronda tidak ditemukan.');
 
-  const [rows] = await pool.execute(
-    `SELECT jp.user_id, u.nama, u.username,
-            k.id, k.status, k.catatan, k.dicatat_oleh,
-            c.nama AS dicatat_oleh_nama, k.created_at, k.updated_at
-       FROM jadwal_peserta jp
-       JOIN users u ON u.id = jp.user_id
-       LEFT JOIN kehadiran k ON k.jadwal_id = jp.jadwal_id AND k.user_id = jp.user_id
+  const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
+  if (pesertaIds.length === 0) {
+    return res.json({
+      status: 'ok',
+      data: {
+        jadwal: {
+          id: jadwal.id,
+          tanggal: dateOnly(jadwal.tanggal),
+          shift: jadwal.shift,
+          pos: jadwal.pos,
+          status: jadwal.status,
+        },
+        peserta: [],
+      },
+    });
+  }
+
+  const [users] = await pool.query(
+    `SELECT id, nama, username
+       FROM users
+      WHERE id IN (?)
+      ORDER BY nama ASC`,
+    [pesertaIds]
+  );
+
+  const [kehadiranRows] = await pool.execute(
+    `SELECT k.*, c.nama AS dicatat_oleh_nama
+       FROM kehadiran k
        LEFT JOIN users c ON c.id = k.dicatat_oleh
-      WHERE jp.jadwal_id = ?
-      ORDER BY u.nama ASC`,
+      WHERE k.jadwal_id = ?`,
     [jadwalId]
+  );
+  const kehadiranMap = new Map(
+    kehadiranRows.map((row) => [Number(row.user_id), row])
   );
 
   return res.json({
@@ -204,19 +224,22 @@ const byJadwal = asyncHandler(async (req, res) => {
         pos: jadwal.pos,
         status: jadwal.status,
       },
-      peserta: rows.map((row) => ({
-        userId: row.user_id,
-        nama: row.nama,
-        username: row.username,
-        kehadiranId: row.id,
-        status: row.status,
-        statusLabel: row.status ? STATUS_LABELS[row.status] : 'Belum dicatat',
-        catatan: row.catatan,
-        dicatatOleh: row.dicatat_oleh,
-        dicatatOlehNama: row.dicatat_oleh_nama,
-        createdAt: dateTime(row.created_at),
-        updatedAt: dateTime(row.updated_at),
-      })),
+      peserta: users.map((user) => {
+        const row = kehadiranMap.get(Number(user.id));
+        return {
+          userId: user.id,
+          nama: user.nama,
+          username: user.username,
+          kehadiranId: row ? row.id : null,
+          status: row ? row.status : null,
+          statusLabel: row ? STATUS_LABELS[row.status] || row.status : 'Belum dicatat',
+          catatan: row ? row.catatan : null,
+          dicatatOleh: row ? row.dicatat_oleh : null,
+          dicatatOlehNama: row ? row.dicatat_oleh_nama : null,
+          createdAt: row ? dateTime(row.created_at) : null,
+          updatedAt: row ? dateTime(row.updated_at) : null,
+        };
+      }),
     },
   });
 });
@@ -234,7 +257,7 @@ const create = asyncHandler(async (req, res) => {
 
     const jadwal = await findJadwal(connection, jadwalId);
     if (!jadwal) throw new HttpError(404, 'Jadwal ronda tidak ditemukan.');
-    await ensureParticipant(connection, jadwalId, userId);
+    ensureParticipant(jadwal, userId);
 
     const [existing] = await connection.execute(
       'SELECT id FROM kehadiran WHERE jadwal_id = ? AND user_id = ? LIMIT 1',

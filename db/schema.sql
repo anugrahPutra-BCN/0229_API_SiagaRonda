@@ -1,8 +1,15 @@
 -- ============================================================
 -- SiagaRonda — Skema Database MySQL 8
--- Lima entitas utama: users, jadwal_ronda, kehadiran,
--- tukar_giliran, catatan_kejadian
--- Pendukung: jadwal_peserta, refresh_tokens
+-- Lima tabel sesuai SRS B.4.1:
+--   users, jadwal_ronda, kehadiran, tukar_giliran, catatan_kejadian
+--
+-- Catatan: daftar peserta jadwal disimpan pada kolom JSON
+-- `jadwal_ronda.peserta_ids` agar jumlah tabel tetap lima.
+-- Sesi refresh token disimpan pada kolom `users` agar logout
+-- tetap dapat mencabut token di server (FR-AUTH-06).
+--
+-- PERINGATAN: skrip ini mengosongkan kelima tabel lalu
+-- membuatnya ulang. Jalankan `npm run db:setup` untuk inisialisasi.
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS siagaronda
@@ -14,39 +21,58 @@ USE siagaronda;
 SET NAMES utf8mb4;
 SET time_zone = '+07:00';
 
+SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS kehadiran;
+DROP TABLE IF EXISTS tukar_giliran;
+DROP TABLE IF EXISTS catatan_kejadian;
+DROP TABLE IF EXISTS jadwal_peserta;
+DROP TABLE IF EXISTS refresh_tokens;
+DROP TABLE IF EXISTS jadwal_ronda;
+DROP TABLE IF EXISTS users;
+SET FOREIGN_KEY_CHECKS = 1;
+
 -- ------------------------------------------------------------
 -- 1. users — Ketua RT dan Warga
+-- refresh_token_* menyimpan satu sesi aktif per akun agar
+-- logout dapat mencabut refresh token tanpa tabel terpisah.
 -- ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS users (
-  id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  nama          VARCHAR(100)    NOT NULL,
-  username      VARCHAR(50)     NOT NULL,
-  password_hash VARCHAR(255)    NOT NULL,
-  no_hp         VARCHAR(20)     NOT NULL,
-  alamat        VARCHAR(255)    NOT NULL,
-  role          ENUM('ketua_rt', 'warga') NOT NULL DEFAULT 'warga',
-  is_active     TINYINT(1)      NOT NULL DEFAULT 1,
-  deleted_at    DATETIME        NULL,
-  created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+CREATE TABLE users (
+  id                       BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  nama                     VARCHAR(100)    NOT NULL,
+  username                 VARCHAR(50)     NOT NULL,
+  password_hash            VARCHAR(255)    NOT NULL,
+  no_hp                    VARCHAR(20)     NOT NULL,
+  alamat                   VARCHAR(255)    NOT NULL,
+  role                     ENUM('ketua_rt', 'warga') NOT NULL DEFAULT 'warga',
+  is_active                TINYINT(1)      NOT NULL DEFAULT 1,
+  deleted_at               DATETIME        NULL,
+  refresh_token_hash       CHAR(64)        NULL,
+  refresh_token_expires_at DATETIME        NULL,
+  created_at               DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at               DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_username (username),
+  UNIQUE KEY uq_users_refresh_hash (refresh_token_hash),
   KEY idx_users_role (role),
   KEY idx_users_active (is_active)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
 -- 2. jadwal_ronda
+-- peserta_ids berisi array ID warga, mis. [2, 4].
+-- Aturan anti-bentrok tanggal + shift dijaga di service layer
+-- karena peserta disimpan sebagai JSON.
 -- ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS jadwal_ronda (
-  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  tanggal    DATE            NOT NULL,
-  shift      ENUM('shift_1', 'shift_2') NOT NULL,
-  pos        VARCHAR(100)    NOT NULL,
-  status     ENUM('terjadwal', 'selesai', 'dibatalkan') NOT NULL DEFAULT 'terjadwal',
-  created_by BIGINT UNSIGNED NOT NULL,
-  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+CREATE TABLE jadwal_ronda (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  tanggal      DATE            NOT NULL,
+  shift        ENUM('shift_1', 'shift_2') NOT NULL,
+  pos          VARCHAR(100)    NOT NULL,
+  peserta_ids  JSON            NOT NULL,
+  status       ENUM('terjadwal', 'selesai', 'dibatalkan') NOT NULL DEFAULT 'terjadwal',
+  created_by   BIGINT UNSIGNED NOT NULL,
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_jadwal_tanggal_shift (tanggal, shift),
   KEY idx_jadwal_status (status),
@@ -57,33 +83,9 @@ CREATE TABLE IF NOT EXISTS jadwal_ronda (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- 3. jadwal_peserta — relasi banyak-ke-banyak jadwal ↔ warga
--- tanggal & shift disalin agar UNIQUE dapat mencegah bentrok
--- lintas jadwal. Service wajib menjaga konsistensinya.
+-- 3. kehadiran
 -- ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS jadwal_peserta (
-  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  jadwal_id  BIGINT UNSIGNED NOT NULL,
-  user_id    BIGINT UNSIGNED NOT NULL,
-  tanggal    DATE            NOT NULL,
-  shift      ENUM('shift_1', 'shift_2') NOT NULL,
-  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_peserta_jadwal_user (jadwal_id, user_id),
-  UNIQUE KEY uq_peserta_slot (user_id, tanggal, shift),
-  KEY idx_peserta_user (user_id),
-  CONSTRAINT fk_peserta_jadwal
-    FOREIGN KEY (jadwal_id) REFERENCES jadwal_ronda (id)
-    ON UPDATE CASCADE ON DELETE CASCADE,
-  CONSTRAINT fk_peserta_user
-    FOREIGN KEY (user_id) REFERENCES users (id)
-    ON UPDATE CASCADE ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ------------------------------------------------------------
--- 4. kehadiran
--- ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS kehadiran (
+CREATE TABLE kehadiran (
   id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   jadwal_id    BIGINT UNSIGNED NOT NULL,
   user_id      BIGINT UNSIGNED NOT NULL,
@@ -109,10 +111,10 @@ CREATE TABLE IF NOT EXISTS kehadiran (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- 5. tukar_giliran
+-- 4. tukar_giliran
 -- Persetujuan/penolakan dilakukan calon pengganti (FR-TKG-05).
 -- ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS tukar_giliran (
+CREATE TABLE tukar_giliran (
   id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   jadwal_id       BIGINT UNSIGNED NOT NULL,
   pengaju_id      BIGINT UNSIGNED NOT NULL,
@@ -143,11 +145,11 @@ CREATE TABLE IF NOT EXISTS tukar_giliran (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ------------------------------------------------------------
--- 6. catatan_kejadian
+-- 5. catatan_kejadian
 -- Foto hanya di storage lokal perangkat; database menyimpan
 -- nama berkasnya saja.
 -- ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS catatan_kejadian (
+CREATE TABLE catatan_kejadian (
   id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_id        BIGINT UNSIGNED NOT NULL,
   judul          VARCHAR(150)    NOT NULL,
@@ -162,23 +164,4 @@ CREATE TABLE IF NOT EXISTS catatan_kejadian (
   CONSTRAINT fk_catatan_user
     FOREIGN KEY (user_id) REFERENCES users (id)
     ON UPDATE CASCADE ON DELETE RESTRICT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
--- ------------------------------------------------------------
--- 7. refresh_tokens — mendukung logout yang mencabut token
--- ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS refresh_tokens (
-  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  user_id    BIGINT UNSIGNED NOT NULL,
-  token_hash CHAR(64)        NOT NULL,
-  expires_at DATETIME        NOT NULL,
-  revoked_at DATETIME        NULL,
-  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_refresh_token_hash (token_hash),
-  KEY idx_refresh_user (user_id),
-  KEY idx_refresh_expires (expires_at),
-  CONSTRAINT fk_refresh_user
-    FOREIGN KEY (user_id) REFERENCES users (id)
-    ON UPDATE CASCADE ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

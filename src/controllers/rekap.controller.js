@@ -3,6 +3,7 @@ const asyncHandler = require('../utils/async-handler');
 const HttpError = require('../utils/http-error');
 const { dateOnly, todayWib, isValidPeriod } = require('../utils/datetime');
 const { toCsv } = require('../utils/csv');
+const { parsePesertaIds } = require('../utils/peserta');
 
 function resolvePeriode(value) {
   const periode = value ? String(value).trim() : todayWib().slice(0, 7);
@@ -17,52 +18,100 @@ function persen(hadir, total) {
   return Math.round((hadir / total) * 1000) / 10;
 }
 
-async function buildRekap(periode) {
+async function fetchJadwalPeriode(connection, periode) {
   const start = `${periode}-01`;
-
-  const [rows] = await pool.execute(
-    `SELECT u.id AS user_id, u.nama, u.username,
-            COUNT(DISTINCT jp.jadwal_id) AS total_tugas,
-            SUM(CASE WHEN k.status = 'hadir' THEN 1 ELSE 0 END) AS hadir,
-            SUM(CASE WHEN k.status = 'izin' THEN 1 ELSE 0 END) AS izin,
-            SUM(CASE WHEN k.status = 'sakit' THEN 1 ELSE 0 END) AS sakit,
-            SUM(CASE WHEN k.status = 'tidak_hadir' THEN 1 ELSE 0 END) AS tidak_hadir,
-            SUM(CASE WHEN k.id IS NULL THEN 1 ELSE 0 END) AS belum_dicatat
-       FROM jadwal_peserta jp
-       JOIN jadwal_ronda j ON j.id = jp.jadwal_id
-       JOIN users u ON u.id = jp.user_id
-       LEFT JOIN kehadiran k
-         ON k.jadwal_id = jp.jadwal_id AND k.user_id = jp.user_id
-      WHERE jp.tanggal >= ? AND jp.tanggal < DATE_ADD(?, INTERVAL 1 MONTH)
-      GROUP BY u.id, u.nama, u.username
-      ORDER BY u.nama ASC`,
+  const [rows] = await connection.execute(
+    `SELECT id, tanggal, shift, pos, status, peserta_ids
+       FROM jadwal_ronda
+      WHERE tanggal >= ? AND tanggal < DATE_ADD(?, INTERVAL 1 MONTH)
+      ORDER BY tanggal ASC, shift ASC`,
     [start, start]
   );
+  return rows;
+}
 
-  const [jadwalRows] = await pool.execute(
-    `SELECT COUNT(DISTINCT jp.jadwal_id) AS total
-       FROM jadwal_peserta jp
-       JOIN jadwal_ronda j ON j.id = jp.jadwal_id
-      WHERE jp.tanggal >= ? AND jp.tanggal < DATE_ADD(?, INTERVAL 1 MONTH)`,
-    [start, start]
+async function fetchKehadiranMap(connection, jadwalIds) {
+  const map = new Map();
+  if (jadwalIds.length === 0) return map;
+
+  const [rows] = await connection.query(
+    `SELECT jadwal_id, user_id, status, catatan
+       FROM kehadiran
+      WHERE jadwal_id IN (?)`,
+    [jadwalIds]
+  );
+  for (const row of rows) {
+    map.set(`${row.jadwal_id}:${row.user_id}`, row);
+  }
+  return map;
+}
+
+async function fetchUserMap(connection, userIds) {
+  const map = new Map();
+  if (userIds.length === 0) return map;
+
+  const [rows] = await connection.query(
+    `SELECT id, nama, username
+       FROM users
+      WHERE id IN (?)`,
+    [userIds]
+  );
+  for (const row of rows) map.set(Number(row.id), row);
+  return map;
+}
+
+async function buildRekap(periode) {
+  const jadwalRows = await fetchJadwalPeriode(pool, periode);
+  const kehadiranMap = await fetchKehadiranMap(
+    pool,
+    jadwalRows.map((row) => row.id)
   );
 
-  const data = rows.map((row) => {
-    const totalTugas = Number(row.total_tugas);
-    const hadir = Number(row.hadir);
-    return {
-      userId: row.user_id,
-      nama: row.nama,
-      username: row.username,
-      totalTugas,
-      hadir,
-      izin: Number(row.izin),
-      sakit: Number(row.sakit),
-      tidakHadir: Number(row.tidak_hadir),
-      belumDicatat: Number(row.belum_dicatat),
-      persentaseKehadiran: persen(hadir, totalTugas),
-    };
-  });
+  const agregat = new Map();
+  for (const jadwal of jadwalRows) {
+    const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
+    for (const userId of pesertaIds) {
+      if (!agregat.has(userId)) {
+        agregat.set(userId, {
+          userId,
+          totalTugas: 0,
+          hadir: 0,
+          izin: 0,
+          sakit: 0,
+          tidakHadir: 0,
+          belumDicatat: 0,
+        });
+      }
+      const row = agregat.get(userId);
+      row.totalTugas += 1;
+
+      const kehadiran = kehadiranMap.get(`${jadwal.id}:${userId}`);
+      if (!kehadiran) row.belumDicatat += 1;
+      else if (kehadiran.status === 'hadir') row.hadir += 1;
+      else if (kehadiran.status === 'izin') row.izin += 1;
+      else if (kehadiran.status === 'sakit') row.sakit += 1;
+      else if (kehadiran.status === 'tidak_hadir') row.tidakHadir += 1;
+    }
+  }
+
+  const userMap = await fetchUserMap(pool, [...agregat.keys()]);
+  const data = [...agregat.values()]
+    .map((row) => {
+      const user = userMap.get(row.userId);
+      return {
+        userId: row.userId,
+        nama: user?.nama || '(warga tidak ditemukan)',
+        username: user?.username || '',
+        totalTugas: row.totalTugas,
+        hadir: row.hadir,
+        izin: row.izin,
+        sakit: row.sakit,
+        tidakHadir: row.tidakHadir,
+        belumDicatat: row.belumDicatat,
+        persentaseKehadiran: persen(row.hadir, row.totalTugas),
+      };
+    })
+    .sort((a, b) => a.nama.localeCompare(b.nama));
 
   const ringkasan = data.reduce(
     (acc, row) => ({
@@ -83,7 +132,7 @@ async function buildRekap(periode) {
     }
   );
 
-  ringkasan.totalJadwal = Number(jadwalRows[0]?.total || 0);
+  ringkasan.totalJadwal = jadwalRows.length;
   ringkasan.persentaseKehadiran = persen(ringkasan.hadir, ringkasan.totalTugas);
   ringkasan.kosong = ringkasan.totalTugas === 0;
 
@@ -109,36 +158,46 @@ const rekap = asyncHandler(async (req, res) => {
  */
 const detail = asyncHandler(async (req, res) => {
   const periode = resolvePeriode(req.query.periode);
-  const start = `${periode}-01`;
-
-  const [rows] = await pool.execute(
-    `SELECT j.tanggal, j.shift, j.pos, j.status AS jadwal_status,
-            u.id AS user_id, u.nama, u.username,
-            k.status AS status_kehadiran, k.catatan
-       FROM jadwal_peserta jp
-       JOIN jadwal_ronda j ON j.id = jp.jadwal_id
-       JOIN users u ON u.id = jp.user_id
-       LEFT JOIN kehadiran k
-         ON k.jadwal_id = jp.jadwal_id AND k.user_id = jp.user_id
-      WHERE jp.tanggal >= ? AND jp.tanggal < DATE_ADD(?, INTERVAL 1 MONTH)
-      ORDER BY j.tanggal ASC, j.shift ASC, u.nama ASC`,
-    [start, start]
+  const jadwalRows = await fetchJadwalPeriode(pool, periode);
+  const kehadiranMap = await fetchKehadiranMap(
+    pool,
+    jadwalRows.map((row) => row.id)
   );
 
-  return res.json({
-    status: 'ok',
-    data: rows.map((row) => ({
-      tanggal: dateOnly(row.tanggal),
-      shift: row.shift,
-      pos: row.pos,
-      jadwalStatus: row.jadwal_status,
-      userId: row.user_id,
-      nama: row.nama,
-      username: row.username,
-      statusKehadiran: row.status_kehadiran,
-      catatan: row.catatan,
-    })),
+  const allUserIds = new Set();
+  for (const jadwal of jadwalRows) {
+    for (const userId of parsePesertaIds(jadwal.peserta_ids)) allUserIds.add(userId);
+  }
+  const userMap = await fetchUserMap(pool, [...allUserIds]);
+
+  const hasil = [];
+  for (const jadwal of jadwalRows) {
+    const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
+    for (const userId of pesertaIds) {
+      const user = userMap.get(userId);
+      if (!user) continue;
+      const kehadiran = kehadiranMap.get(`${jadwal.id}:${userId}`);
+      hasil.push({
+        tanggal: dateOnly(jadwal.tanggal),
+        shift: jadwal.shift,
+        pos: jadwal.pos,
+        jadwalStatus: jadwal.status,
+        userId,
+        nama: user.nama,
+        username: user.username,
+        statusKehadiran: kehadiran?.status || null,
+        catatan: kehadiran?.catatan || null,
+      });
+    }
+  }
+
+  hasil.sort((a, b) => {
+    if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? -1 : 1;
+    if (a.shift !== b.shift) return a.shift < b.shift ? -1 : 1;
+    return a.nama.localeCompare(b.nama);
   });
+
+  return res.json({ status: 'ok', data: hasil });
 });
 
 /**

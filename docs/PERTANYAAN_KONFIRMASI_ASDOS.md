@@ -15,11 +15,12 @@ langsung menyetujui atau mengoreksi.
 
 ## A. Prioritas Utama (berdampak ke struktur dan penilaian)
 
-1. **Tabel pendukung.** SRS B.4.1 menyebut 5 entitas utama. Implementasi
-   menambah tabel pendukung: `jadwal_peserta` (relasi banyak-ke-banyak
-   jadwal–warga; FR-JDW-01/03/06/08 dan FR-TKG-06) dan `refresh_tokens` (agar
-   logout dapat mencabut refresh token di server; FR-AUTH-06). Apakah dua tabel
-   pendukung ini diperbolehkan, atau penilaian mengharuskan tepat 5 tabel?
+1. **Penyimpanan peserta jadwal.** Implementasi memakai tepat **5 tabel** sesuai
+   SRS B.4.1. Karena kamus data `JADWAL_RONDA` tidak memuat kolom penghubung ke
+   warga, daftar peserta disimpan sebagai array ID pada kolom JSON
+   `jadwal_ronda.peserta_ids` (FR-JDW-01/03/06/08 dan FR-TKG-06), lalu
+   divalidasi di service layer. Apakah pendekatan ini dapat diterima, atau
+   peserta harus dinormalisasi ke tabel relasi tersendiri?
 
 2. **Otoritas tukar giliran.** Bagian 3.5.3 menyatakan calon pengganti yang
    menyetujui/menolak, sedangkan Ketua RT hanya memantau. Namun bagian 4.1

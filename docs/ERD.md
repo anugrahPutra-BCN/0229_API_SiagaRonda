@@ -6,18 +6,17 @@ Skema aktual ada di [`db/schema.sql`](../db/schema.sql), data awal di
 
 ## 1. Entity Relationship Diagram
 
+Jumlah tabel **lima**, sesuai lima entitas utama pada SRS B.4.1.
+
 ```mermaid
 erDiagram
     users ||--o{ jadwal_ronda : "membuat"
-    users ||--o{ jadwal_peserta : "bertugas"
-    jadwal_ronda ||--|{ jadwal_peserta : "berisi"
     users ||--o{ kehadiran : "dicatat untuk"
     jadwal_ronda ||--o{ kehadiran : "memiliki"
     users ||--o{ tukar_giliran : "mengajukan"
     users ||--o{ tukar_giliran : "menjadi pengganti"
     jadwal_ronda ||--o{ tukar_giliran : "dipertukarkan"
     users ||--o{ catatan_kejadian : "membuat"
-    users ||--o{ refresh_tokens : "memiliki"
 
     users {
         BIGINT id PK
@@ -29,6 +28,8 @@ erDiagram
         ENUM role
         TINYINT is_active
         DATETIME deleted_at
+        CHAR refresh_token_hash
+        DATETIME refresh_token_expires_at
         DATETIME created_at
         DATETIME updated_at
     }
@@ -38,19 +39,11 @@ erDiagram
         DATE tanggal
         ENUM shift
         VARCHAR pos
+        JSON peserta_ids
         ENUM status
         BIGINT created_by FK
         DATETIME created_at
         DATETIME updated_at
-    }
-
-    jadwal_peserta {
-        BIGINT id PK
-        BIGINT jadwal_id FK
-        BIGINT user_id FK
-        DATE tanggal
-        ENUM shift
-        DATETIME created_at
     }
 
     kehadiran {
@@ -87,16 +80,11 @@ erDiagram
         DATETIME created_at
         DATETIME updated_at
     }
-
-    refresh_tokens {
-        BIGINT id PK
-        BIGINT user_id FK
-        CHAR token_hash UK
-        DATETIME expires_at
-        DATETIME revoked_at
-        DATETIME created_at
-    }
 ```
+
+> Relasi jadwal–warga bersifat banyak-ke-banyak, tetapi **tidak** dibuat sebagai
+> tabel tersendiri agar jumlah tabel tetap lima. Daftar peserta disimpan pada
+> kolom JSON `jadwal_ronda.peserta_ids` (lihat bagian 3).
 
 ## 2. Data Dictionary
 
@@ -116,9 +104,16 @@ Manajemen Data Warga (FR-WRG-01); akun Ketua RT dibuat lewat seed (FR-AUTH-02).
 | `role` | ENUM(`ketua_rt`, `warga`) | Tidak | Hak akses |
 | `is_active` | TINYINT(1) | Tidak | 0 = dinonaktifkan |
 | `deleted_at` | DATETIME | Ya | Penanda soft delete |
+| `refresh_token_hash` | CHAR(64) | Ya | SHA-256 refresh token sesi aktif |
+| `refresh_token_expires_at` | DATETIME | Ya | Kedaluwarsa refresh token |
 | `created_at`, `updated_at` | DATETIME | Tidak | Audit waktu |
 
-Indeks: `uq_users_username`, `idx_users_role`, `idx_users_active`.
+Indeks: `uq_users_username`, `uq_users_refresh_hash`, `idx_users_role`,
+`idx_users_active`.
+
+> `refresh_token_hash` dan `refresh_token_expires_at` adalah kolom teknis untuk
+> memenuhi FR-AUTH-05/06 (rotasi dan pencabutan token saat logout) tanpa tabel
+> tambahan.
 
 ### 2.2 `jadwal_ronda`
 
@@ -128,31 +123,16 @@ Indeks: `uq_users_username`, `idx_users_role`, `idx_users_active`.
 | `tanggal` | DATE | Tidak | Tidak boleh sebelum hari ini (validasi aplikasi) |
 | `shift` | ENUM(`shift_1`, `shift_2`) | Tidak | Shift 1 = 21.00–24.00; Shift 2 = 00.00–03.00 |
 | `pos` | VARCHAR(100) | Tidak | Nama/lokasi pos ronda |
+| `peserta_ids` | JSON | Tidak | Array ID warga yang bertugas, mis. `[2, 4]` |
 | `status` | ENUM(`terjadwal`, `selesai`, `dibatalkan`) | Tidak | Default `terjadwal` |
 | `created_by` | BIGINT UNSIGNED | Tidak | FK `users.id` (Ketua RT) |
 | `created_at`, `updated_at` | DATETIME | Tidak | Audit waktu |
 
-### 2.3 `jadwal_peserta`
+Satu tanggal + shift boleh memiliki beberapa jadwal untuk pos berbeda. Karena
+peserta disimpan pada kolom JSON, anti-bentrok peserta divalidasi di service
+layer (FR-JDW-08), bukan lewat constraint database.
 
-Penghubung banyak-ke-banyak jadwal ↔ warga. Satu jadwal minimal satu peserta.
-
-| Kolom | Tipe | Null | Keterangan |
-|---|---|---|---|
-| `id` | BIGINT UNSIGNED | Tidak | PK |
-| `jadwal_id` | BIGINT UNSIGNED | Tidak | FK `jadwal_ronda.id`, cascade |
-| `user_id` | BIGINT UNSIGNED | Tidak | FK `users.id` |
-| `tanggal` | DATE | Tidak | Salinan tanggal jadwal |
-| `shift` | ENUM(`shift_1`, `shift_2`) | Tidak | Salinan shift jadwal |
-| `created_at` | DATETIME | Tidak | Audit waktu |
-
-Constraint:
-- `UNIQUE (jadwal_id, user_id)` — tidak dobel dalam satu jadwal.
-- `UNIQUE (user_id, tanggal, shift)` — **mencegah bentrok** warga pada tanggal +
-  shift yang sama di jadwal berbeda (FR-JDW-08).
-
-> Service wajib menyinkronkan `tanggal` dan `shift` saat jadwal dibuat/diubah.
-
-### 2.4 `kehadiran`
+### 2.3 `kehadiran`
 
 | Kolom | Tipe | Null | Keterangan |
 |---|---|---|---|
@@ -169,7 +149,7 @@ Constraint: `UNIQUE (jadwal_id, user_id)` — satu baris per warga per jadwal.
 > Nilai status tidak dirinci eksplisit di SRS; empat nilai di atas dipakai agar
 > rekap dan persentase kehadiran dapat dihitung.
 
-### 2.5 `tukar_giliran`
+### 2.4 `tukar_giliran`
 
 | Kolom | Tipe | Null | Keterangan |
 |---|---|---|---|
@@ -186,7 +166,7 @@ Constraint: `UNIQUE (jadwal_id, user_id)` — satu baris per warga per jadwal.
 > Sesuai FR-TKG-05/08, **calon pengganti** yang menyetujui/menolak; Ketua RT
 > hanya melihat. Pembatalan oleh pengaju menghapus baris pengajuan (FR-TKG-04).
 
-### 2.6 `catatan_kejadian`
+### 2.5 `catatan_kejadian`
 
 | Kolom | Tipe | Null | Keterangan |
 |---|---|---|---|
@@ -201,48 +181,31 @@ Constraint: `UNIQUE (jadwal_id, user_id)` — satu baris per warga per jadwal.
 > Foto **tidak** disimpan di server. Hanya nama berkas yang dicatat; berkas
 > berada di storage lokal perangkat pembuat (FR-CKJ-07/10).
 
-### 2.7 `refresh_tokens`
+## 3. Catatan Desain: Peserta Jadwal pada Kolom JSON
 
-Mendukung logout yang mencabut refresh token di server (FR-AUTH-06).
+SRS memakai istilah **peserta jadwal** dan **penugasan**, tetapi kamus data
+`JADWAL_RONDA` tidak memuat kolom penghubung ke warga. Agar jumlah tabel tetap
+lima, daftar peserta disimpan sebagai array ID pada `jadwal_ronda.peserta_ids`,
+misalnya:
 
-| Kolom | Tipe | Null | Keterangan |
-|---|---|---|---|
-| `id` | BIGINT UNSIGNED | Tidak | PK |
-| `user_id` | BIGINT UNSIGNED | Tidak | FK `users.id`, cascade |
-| `token_hash` | CHAR(64) | Tidak | SHA-256 dari refresh token |
-| `expires_at` | DATETIME | Tidak | 7 hari sejak diterbitkan |
-| `revoked_at` | DATETIME | Ya | Diisi saat logout/rotasi |
-| `created_at` | DATETIME | Tidak | Audit waktu |
+```json
+[2, 4]
+```
 
-## 3. Tabel Pendukung di Luar Lima Entitas SRS
+Konsekuensi dan penanganannya:
 
-SRS bagian B.4.1 menyebut lima entitas utama: `USERS`, `JADWAL_RONDA`,
-`KEHADIRAN`, `TUKAR_GILIRAN`, dan `CATATAN_KEJADIAN`. Kelima entitas itu tetap
-dipakai apa adanya; tidak ada entitas bisnis yang ditambah atau dihilangkan.
-Dua tabel berikut hanya **tabel pendukung** (bukan entitas bisnis baru) agar
-FR di SRS dapat dijalankan:
-
-1. **`jadwal_peserta`** — kamus data `JADWAL_RONDA` di SRS tidak memuat kolom
-   penghubung ke warga dan juga tidak memuat `pos`, padahal FR-JDW-01
-   mewajibkan jadwal berisi tanggal, shift, **pos**, dan **minimal satu warga
-   yang bertugas**. FR-JDW-03 (warga melihat jadwalnya), FR-JDW-06 (cari
-   berdasarkan informasi warga), FR-JDW-08 (anti-bentrok), dan FR-TKG-06
-   ("memperbarui peserta jadwal") juga membutuhkan relasi jadwal–warga.
-   Karena satu jadwal dapat berisi beberapa warga dan satu warga dapat bertugas
-   di banyak jadwal, relasinya banyak-ke-banyak sehingga perlu tabel penghubung.
-   Kolom salinan `tanggal` dan `shift` dipakai agar constraint
-   `UNIQUE (user_id, tanggal, shift)` dapat menegakkan anti-bentrok di level
-   database.
-
-2. **`refresh_tokens`** — FR-AUTH-05/06 mewajibkan refresh token dapat
-   diperbarui dan **dicabut di server saat logout**, sedangkan JWT bersifat
-   stateless. Server perlu menyimpan daftar token (dalam bentuk hash SHA-256)
-   untuk dapat mencabutnya. Tabel ini adalah sarana teknis autentikasi, bukan
-   data bisnis, sehingga tidak dicantumkan pada kamus data SRS.
-
-Dengan demikian, bila pembimbing menghitung "lima entitas utama", jumlahnya
-tetap lima; `jadwal_peserta` dan `refresh_tokens` adalah implementasi teknis
-yang mendukung FR, dan sengaja diberi komentar "pendukung" pada `schema.sql`.
+1. **Validasi di service layer.** MySQL tidak dapat menegakkan foreign key atau
+   `UNIQUE` pada isi kolom JSON. Karena itu API memvalidasi bahwa setiap ID
+   benar-benar warga aktif sebelum menyimpan.
+2. **Anti-bentrok (FR-JDW-08).** Sebelum menyimpan, API membaca jadwal lain pada
+   tanggal + shift yang sama dan memastikan tidak ada ID peserta yang sama.
+3. **Tukar giliran (FR-TKG-06).** Saat pengajuan disetujui, ID pengaju diganti
+   dengan ID pengganti di dalam array, lalu data `kehadiran` disesuaikan dalam
+   satu transaksi.
+4. **Rekap (FR-REK-*).** API memperluas array peserta menjadi baris penugasan
+   sebelum menghitung rekap dan persentase.
+5. **Integritas riwayat.** Warga yang memiliki riwayat dinonaktifkan, bukan
+   dihapus, sehingga ID di dalam array lama tetap dapat ditampilkan.
 
 ## 4. Aturan Integritas di Service Layer
 
@@ -256,8 +219,8 @@ yang mendukung FR, dan sengaja diberi komentar "pendukung" pada `schema.sql`.
 6. Tukar giliran hanya untuk jadwal milik pengaju, status jadwal `terjadwal`,
    tanggal belum lewat, pengganti ≠ pengaju, dan pengganti tidak bentrok
    (FR-TKG-09).
-7. Persetujuan tukar mengganti `jadwal_peserta` dan menyesuaikan `kehadiran`
-   dalam **satu transaksi** (FR-TKG-06).
+7. Persetujuan tukar mengganti ID peserta pada `jadwal_ronda.peserta_ids` dan
+   menyesuaikan `kehadiran` dalam **satu transaksi** (FR-TKG-06).
 8. Satu warga hanya boleh punya satu pengajuan aktif (`menunggu`) per jadwal.
 
 ## 5. Catatan Implementasi
@@ -266,3 +229,5 @@ yang mendukung FR, dan sengaja diberi komentar "pendukung" pada `schema.sql`.
 - Waktu disimpan sebagai `DATETIME` dan diperlakukan sebagai **WIB (UTC+7)**.
 - `password_hash` memakai bcrypt cost 10.
 - Refresh token disimpan sebagai hash SHA-256; token asli hanya dikirim ke klien.
+- Satu akun memiliki **satu sesi aktif**. Login baru menggantikan refresh token
+  lama; logout mencabut token tersebut di server (FR-AUTH-06).

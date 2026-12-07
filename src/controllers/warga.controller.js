@@ -2,8 +2,9 @@ const bcrypt = require('bcryptjs');
 const pool = require('../config/db');
 const asyncHandler = require('../utils/async-handler');
 const HttpError = require('../utils/http-error');
-const { dateTime, todayWib } = require('../utils/datetime');
+const { dateOnly, dateTime, todayWib } = require('../utils/datetime');
 const { parseId, requireText, optionalText } = require('../utils/validate');
+const { parsePesertaIds } = require('../utils/peserta');
 
 const BCRYPT_COST = 10;
 const USERNAME_PATTERN = /^[a-zA-Z0-9._]{3,50}$/;
@@ -185,8 +186,9 @@ const update = asyncHandler(async (req, res) => {
 
     if (passwordChanged) {
       await connection.execute(
-        `UPDATE refresh_tokens SET revoked_at = NOW()
-          WHERE user_id = ? AND revoked_at IS NULL`,
+        `UPDATE users
+            SET refresh_token_hash = NULL, refresh_token_expires_at = NULL
+          WHERE id = ?`,
         [id]
       );
     }
@@ -222,17 +224,17 @@ const remove = asyncHandler(async (req, res) => {
     if (!user) throw new HttpError(404, 'Data warga tidak ditemukan.');
 
     const today = todayWib();
-    const [future] = await connection.execute(
-      `SELECT COUNT(*) AS total
-         FROM jadwal_peserta jp
-         JOIN jadwal_ronda j ON j.id = jp.jadwal_id
-        WHERE jp.user_id = ?
-          AND jp.tanggal >= ?
-          AND j.status = 'terjadwal'`,
-      [id, today]
+    const [jadwalRows] = await connection.execute(
+      `SELECT id, tanggal, status, peserta_ids FROM jadwal_ronda`
+    );
+    const jadwalWarga = jadwalRows.filter((row) =>
+      parsePesertaIds(row.peserta_ids).includes(id)
     );
 
-    if (Number(future[0].total) > 0) {
+    const masihMendatang = jadwalWarga.some(
+      (row) => dateOnly(row.tanggal) >= today && row.status === 'terjadwal'
+    );
+    if (masihMendatang) {
       throw new HttpError(
         409,
         'Warga tidak dapat dihapus karena masih memiliki jadwal ronda mendatang berstatus terjadwal.'
@@ -241,21 +243,20 @@ const remove = asyncHandler(async (req, res) => {
 
     const [history] = await connection.execute(
       `SELECT
-         (SELECT COUNT(*) FROM jadwal_peserta WHERE user_id = ?) AS peserta,
          (SELECT COUNT(*) FROM kehadiran WHERE user_id = ?) AS kehadiran,
          (SELECT COUNT(*) FROM tukar_giliran WHERE pengaju_id = ? OR pengganti_id = ?) AS tukar,
          (SELECT COUNT(*) FROM catatan_kejadian WHERE user_id = ?) AS catatan`,
-      [id, id, id, id, id]
+      [id, id, id, id]
     );
 
-    const totalHistory = Object.values(history[0]).reduce(
-      (sum, value) => sum + Number(value),
-      0
-    );
+    const totalHistory =
+      jadwalWarga.length +
+      Object.values(history[0]).reduce((sum, value) => sum + Number(value), 0);
 
     await connection.execute(
-      `UPDATE refresh_tokens SET revoked_at = NOW()
-        WHERE user_id = ? AND revoked_at IS NULL`,
+      `UPDATE users
+          SET refresh_token_hash = NULL, refresh_token_expires_at = NULL
+        WHERE id = ?`,
       [id]
     );
 

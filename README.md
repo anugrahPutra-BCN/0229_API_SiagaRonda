@@ -71,7 +71,7 @@ Diperbarui setiap minggu. Status: ⬜ belum · 🟡 berjalan · ✅ selesai.
 ```text
 api/
 ├── db/
-│   ├── schema.sql        # 7 tabel + foreign key + unique constraint
+│   ├── schema.sql        # 5 tabel + foreign key + unique constraint
 │   ├── apply-schema.js   # npm run db:schema
 │   └── seed.js           # npm run db:seed
 ├── docs/
@@ -87,7 +87,7 @@ api/
 │   │   ├── auth.js       # authenticate + authorize(role)
 │   │   └── error.js      # 404 + error handler
 │   ├── routes/           # pemetaan endpoint per grup
-│   ├── utils/            # JWT, tanggal, CSV, validasi, error
+│   ├── utils/            # JWT, tanggal, CSV, validasi, peserta, error
 │   └── index.js          # Express + /health
 ├── tests/
 │   └── e2e.ps1           # uji end-to-end 61 skenario
@@ -222,6 +222,9 @@ Semua endpoint selain auth dan health memerlukan header
 
 | Topik | Keputusan |
 |---|---|
+| Jumlah tabel | **Lima** sesuai SRS B.4.1: `users`, `jadwal_ronda`, `kehadiran`, `tukar_giliran`, `catatan_kejadian` |
+| Peserta jadwal | Array ID warga pada kolom JSON `jadwal_ronda.peserta_ids`; validasi dan anti-bentrok dilakukan service layer (FR-JDW-01/03/06/08, FR-TKG-06) |
+| Sesi refresh token | Satu sesi aktif per akun pada kolom `users.refresh_token_hash` dan `users.refresh_token_expires_at`; logout mencabut token (FR-AUTH-05/06) |
 | Persetujuan tukar giliran | Dilakukan **calon pengganti**; Ketua RT hanya memantau (FR-TKG-05/08) |
 | Pembatalan tukar | Baris pengajuan dihapus selama status `menunggu` (FR-TKG-04) |
 | Status kehadiran | `hadir`, `izin`, `sakit`, `tidak_hadir` (SRS tidak merinci nilai) |

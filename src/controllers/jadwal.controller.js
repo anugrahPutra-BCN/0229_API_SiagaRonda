@@ -8,6 +8,7 @@ const {
   isValidDateOnly,
 } = require('../utils/datetime');
 const { parseId, requireText, requireEnum } = require('../utils/validate');
+const { parsePesertaIds, toJsonPeserta, normalizeIds } = require('../utils/peserta');
 
 const SHIFTS = ['shift_1', 'shift_2'];
 const STATUSES = ['terjadwal', 'selesai', 'dibatalkan'];
@@ -32,46 +33,58 @@ function serialize(row, peserta = []) {
   };
 }
 
-async function fetchPesertaMap(db, jadwalIds) {
+/**
+ * Mengambil detail peserta untuk sekumpulan baris jadwal.
+ * Peserta disimpan sebagai array ID pada kolom JSON `peserta_ids`.
+ */
+async function fetchPesertaMap(db, rows) {
   const map = new Map();
-  if (!jadwalIds.length) return map;
-
-  const [rows] = await db.query(
-    `SELECT jp.jadwal_id, jp.user_id, u.nama, u.username, u.no_hp
-       FROM jadwal_peserta jp
-       JOIN users u ON u.id = jp.user_id
-      WHERE jp.jadwal_id IN (?)
-      ORDER BY u.nama ASC`,
-    [jadwalIds]
-  );
+  const allIds = new Set();
 
   for (const row of rows) {
-    if (!map.has(row.jadwal_id)) map.set(row.jadwal_id, []);
-    map.get(row.jadwal_id).push({
-      userId: row.user_id,
-      nama: row.nama,
-      username: row.username,
-      noHp: row.no_hp,
-    });
+    for (const userId of parsePesertaIds(row.peserta_ids)) allIds.add(userId);
   }
+  if (allIds.size === 0) return map;
+
+  const [users] = await db.query(
+    `SELECT id, nama, username, no_hp
+       FROM users
+      WHERE id IN (?)
+      ORDER BY nama ASC`,
+    [[...allIds]]
+  );
+  const userMap = new Map(users.map((user) => [Number(user.id), user]));
+
+  for (const row of rows) {
+    const peserta = parsePesertaIds(row.peserta_ids)
+      .map((userId) => userMap.get(userId))
+      .filter(Boolean)
+      .map((user) => ({
+        userId: user.id,
+        nama: user.nama,
+        username: user.username,
+        noHp: user.no_hp,
+      }))
+      .sort((a, b) => a.nama.localeCompare(b.nama));
+    map.set(row.id, peserta);
+  }
+
   return map;
 }
 
+/**
+ * Validasi daftar peserta: minimal satu warga aktif dan tidak bentrok
+ * dengan jadwal lain pada tanggal + shift yang sama.
+ */
 async function validatePeserta(connection, rawIds, tanggal, shift, excludeJadwalId = null) {
-  const ids = [
-    ...new Set(
-      (Array.isArray(rawIds) ? rawIds : [])
-        .map((value) => Number(value))
-        .filter((value) => Number.isInteger(value) && value > 0)
-    ),
-  ];
+  const ids = normalizeIds(Array.isArray(rawIds) ? rawIds : []);
 
   if (ids.length === 0) {
     throw new HttpError(400, 'Minimal satu warga harus ditugaskan pada jadwal.');
   }
 
   const [users] = await connection.query(
-    `SELECT id FROM users
+    `SELECT id, nama FROM users
       WHERE id IN (?) AND role = 'warga' AND is_active = 1`,
     [ids]
   );
@@ -82,19 +95,27 @@ async function validatePeserta(connection, rawIds, tanggal, shift, excludeJadwal
     );
   }
 
-  const params = [ids, tanggal, shift];
-  let sql = `SELECT u.nama
-               FROM jadwal_peserta jp
-               JOIN users u ON u.id = jp.user_id
-              WHERE jp.user_id IN (?) AND jp.tanggal = ? AND jp.shift = ?`;
-  if (excludeJadwalId) {
-    sql += ' AND jp.jadwal_id <> ?';
-    params.push(excludeJadwalId);
-  }
-  const [conflicts] = await connection.query(sql, params);
+  const [rows] = await connection.execute(
+    `SELECT id, peserta_ids
+       FROM jadwal_ronda
+      WHERE tanggal = ? AND shift = ?`,
+    [tanggal, shift]
+  );
 
-  if (conflicts.length > 0) {
-    const names = [...new Set(conflicts.map((row) => row.nama))].join(', ');
+  const bentrok = new Set();
+  for (const row of rows) {
+    if (excludeJadwalId && Number(row.id) === Number(excludeJadwalId)) continue;
+    const pesertaIds = parsePesertaIds(row.peserta_ids);
+    for (const userId of ids) {
+      if (pesertaIds.includes(userId)) bentrok.add(userId);
+    }
+  }
+
+  if (bentrok.size > 0) {
+    const names = users
+      .filter((user) => bentrok.has(Number(user.id)))
+      .map((user) => user.nama)
+      .join(', ');
     throw new HttpError(
       409,
       `Warga ${names} sudah bertugas pada tanggal dan shift yang sama.`
@@ -128,47 +149,51 @@ const list = asyncHandler(async (req, res) => {
     params.push(req.query.status);
   }
 
-  const search = String(req.query.search || '').trim();
-  if (search) {
-    conditions.push(
-      `(j.pos LIKE ? OR p.nama LIKE ? OR p.username LIKE ? OR DATE_FORMAT(j.tanggal, '%Y-%m-%d') LIKE ?)`
-    );
-    const keyword = `%${search}%`;
-    params.push(keyword, keyword, keyword, keyword);
-  }
-
-  let sql = `SELECT DISTINCT j.*, c.nama AS created_by_nama
+  let sql = `SELECT j.*, c.nama AS created_by_nama
                FROM jadwal_ronda j
-               JOIN users c ON c.id = j.created_by
-               LEFT JOIN jadwal_peserta jp ON jp.jadwal_id = j.id
-               LEFT JOIN users p ON p.id = jp.user_id`;
+               JOIN users c ON c.id = j.created_by`;
   if (conditions.length > 0) sql += ` WHERE ${conditions.join(' AND ')}`;
   sql += ' ORDER BY j.tanggal DESC, j.shift ASC';
 
   const [rows] = await pool.execute(sql, params);
-  const pesertaMap = await fetchPesertaMap(pool, rows.map((row) => row.id));
+  const pesertaMap = await fetchPesertaMap(pool, rows);
+  let data = rows.map((row) => serialize(row, pesertaMap.get(row.id) || []));
 
-  return res.json({
-    status: 'ok',
-    data: rows.map((row) => serialize(row, pesertaMap.get(row.id) || [])),
-  });
+  const search = String(req.query.search || '').trim().toLowerCase();
+  if (search) {
+    data = data.filter((row) => {
+      const haystack = [
+        row.pos,
+        row.tanggal,
+        row.shift,
+        ...row.peserta.map((peserta) => `${peserta.nama} ${peserta.username}`),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(search);
+    });
+  }
+
+  return res.json({ status: 'ok', data });
 });
 
 const listOwn = asyncHandler(async (req, res) => {
+  const userId = Number(req.user.sub);
   const [rows] = await pool.execute(
-    `SELECT DISTINCT j.*, c.nama AS created_by_nama
+    `SELECT j.*, c.nama AS created_by_nama
        FROM jadwal_ronda j
-       JOIN jadwal_peserta jp ON jp.jadwal_id = j.id
        JOIN users c ON c.id = j.created_by
-      WHERE jp.user_id = ?
-      ORDER BY j.tanggal DESC, j.shift ASC`,
-    [req.user.sub]
+      ORDER BY j.tanggal DESC, j.shift ASC`
   );
-  const pesertaMap = await fetchPesertaMap(pool, rows.map((row) => row.id));
+
+  const ownRows = rows.filter((row) =>
+    parsePesertaIds(row.peserta_ids).includes(userId)
+  );
+  const pesertaMap = await fetchPesertaMap(pool, ownRows);
 
   return res.json({
     status: 'ok',
-    data: rows.map((row) => serialize(row, pesertaMap.get(row.id) || [])),
+    data: ownRows.map((row) => serialize(row, pesertaMap.get(row.id) || [])),
   });
 });
 
@@ -185,16 +210,13 @@ const detail = asyncHandler(async (req, res) => {
   if (!row) throw new HttpError(404, 'Jadwal ronda tidak ditemukan.');
 
   if (req.user.role === 'warga') {
-    const [participant] = await pool.execute(
-      'SELECT 1 FROM jadwal_peserta WHERE jadwal_id = ? AND user_id = ? LIMIT 1',
-      [id, req.user.sub]
-    );
-    if (participant.length === 0) {
+    const pesertaIds = parsePesertaIds(row.peserta_ids);
+    if (!pesertaIds.includes(Number(req.user.sub))) {
       throw new HttpError(403, 'Anda tidak berhak melihat jadwal ini.');
     }
   }
 
-  const pesertaMap = await fetchPesertaMap(pool, [id]);
+  const pesertaMap = await fetchPesertaMap(pool, [row]);
   return res.json({
     status: 'ok',
     data: serialize(row, pesertaMap.get(id) || []),
@@ -229,18 +251,11 @@ const create = asyncHandler(async (req, res) => {
     );
 
     const [result] = await connection.execute(
-      `INSERT INTO jadwal_ronda (tanggal, shift, pos, status, created_by)
-       VALUES (?, ?, ?, ?, ?)`,
-      [tanggal, shift, pos, status, req.user.sub]
+      `INSERT INTO jadwal_ronda (tanggal, shift, pos, peserta_ids, status, created_by)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [tanggal, shift, pos, toJsonPeserta(ids), status, req.user.sub]
     );
     const jadwalId = result.insertId;
-
-    const values = ids.map((userId) => [jadwalId, userId, tanggal, shift]);
-    await connection.query(
-      `INSERT INTO jadwal_peserta (jadwal_id, user_id, tanggal, shift)
-       VALUES ?`,
-      [values]
-    );
 
     await connection.commit();
 
@@ -250,7 +265,7 @@ const create = asyncHandler(async (req, res) => {
         WHERE j.id = ?`,
       [jadwalId]
     );
-    const pesertaMap = await fetchPesertaMap(pool, [jadwalId]);
+    const pesertaMap = await fetchPesertaMap(pool, rows);
 
     return res.status(201).json({
       status: 'ok',
@@ -307,6 +322,7 @@ const update = asyncHandler(async (req, res) => {
         ? existing.status
         : requireEnum(body.status, STATUSES, 'Status');
 
+    const existingIds = parsePesertaIds(existing.peserta_ids);
     let ids = null;
     if (body.peserta !== undefined || body.pesertaIds !== undefined) {
       ids = await validatePeserta(
@@ -317,59 +333,37 @@ const update = asyncHandler(async (req, res) => {
         id
       );
     } else if (tanggal !== oldTanggal || shift !== existing.shift) {
-      const [participants] = await connection.query(
-        'SELECT user_id FROM jadwal_peserta WHERE jadwal_id = ?',
-        [id]
-      );
       ids = await validatePeserta(
         connection,
-        participants.map((row) => row.user_id),
+        existingIds,
         tanggal,
         shift,
         id
       );
     }
 
-    await connection.execute(
-      `UPDATE jadwal_ronda SET tanggal = ?, shift = ?, pos = ?, status = ?
-        WHERE id = ?`,
-      [tanggal, shift, pos, status, id]
-    );
-
     if (ids !== null) {
-      const [existingRows] = await connection.query(
-        'SELECT user_id FROM jadwal_peserta WHERE jadwal_id = ?',
-        [id]
-      );
-      const existingIds = existingRows.map((row) => row.user_id);
       const removed = existingIds.filter((userId) => !ids.includes(userId));
-      const added = ids.filter((userId) => !existingIds.includes(userId));
-
       if (removed.length > 0) {
         await connection.query(
           'DELETE FROM kehadiran WHERE jadwal_id = ? AND user_id IN (?)',
           [id, removed]
         );
-        await connection.query(
-          'DELETE FROM jadwal_peserta WHERE jadwal_id = ? AND user_id IN (?)',
-          [id, removed]
-        );
       }
-
-      if (added.length > 0) {
-        const values = added.map((userId) => [id, userId, tanggal, shift]);
-        await connection.query(
-          `INSERT INTO jadwal_peserta (jadwal_id, user_id, tanggal, shift)
-           VALUES ?`,
-          [values]
-        );
-      }
+      await connection.execute(
+        `UPDATE jadwal_ronda
+            SET tanggal = ?, shift = ?, pos = ?, status = ?, peserta_ids = ?
+          WHERE id = ?`,
+        [tanggal, shift, pos, status, toJsonPeserta(ids), id]
+      );
+    } else {
+      await connection.execute(
+        `UPDATE jadwal_ronda
+            SET tanggal = ?, shift = ?, pos = ?, status = ?
+          WHERE id = ?`,
+        [tanggal, shift, pos, status, id]
+      );
     }
-
-    await connection.query(
-      'UPDATE jadwal_peserta SET tanggal = ?, shift = ? WHERE jadwal_id = ?',
-      [tanggal, shift, id]
-    );
 
     await connection.commit();
 
@@ -379,7 +373,7 @@ const update = asyncHandler(async (req, res) => {
         WHERE j.id = ?`,
       [id]
     );
-    const pesertaMap = await fetchPesertaMap(pool, [id]);
+    const pesertaMap = await fetchPesertaMap(pool, updated);
 
     return res.json({
       status: 'ok',
