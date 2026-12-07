@@ -1,0 +1,523 @@
+# Kontrak REST API — SiagaRonda
+
+Dokumen ini merangkum bentuk request dan response yang dipakai aplikasi Android.
+Daftar endpoint lengkap ada di [`../README.md`](../README.md).
+
+- **Base URL pengembangan:** `http://10.0.2.2:3000` (emulator Android) atau
+  `http://<IP-komputer>:3000` (perangkat fisik).
+- **Format data:** JSON kecuali ekspor CSV.
+- **Autentikasi:** `Authorization: Bearer <accessToken>`.
+- **Tanggal:** `YYYY-MM-DD`. **Tanggal + jam:** `YYYY-MM-DD HH:mm:ss` (WIB).
+- **Zona waktu:** seluruh waktu memakai WIB (UTC+7).
+
+## Format Response
+
+Berhasil:
+
+```json
+{ "status": "ok", "message": "opsional", "data": {} }
+```
+
+Gagal:
+
+```json
+{ "status": "error", "message": "Penjelasan kesalahan." }
+```
+
+Kode status yang dipakai: `200`, `201`, `400`, `401`, `403`, `404`, `409`,
+`413`, `500`, dan `503` (health check database).
+
+---
+
+## 1. Auth
+
+### `POST /api/auth/login`
+
+Request:
+
+```json
+{ "username": "warga01", "password": "Warga123!" }
+```
+
+Response `200`:
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "tokenType": "Bearer",
+    "accessToken": "eyJ...",
+    "refreshToken": "eyJ...",
+    "expiresIn": 900,
+    "refreshExpiresIn": 604800,
+    "user": {
+      "id": 2,
+      "nama": "Budi Santoso",
+      "username": "warga01",
+      "no_hp": "081200000002",
+      "alamat": "Blok A No. 1",
+      "role": "warga"
+    }
+  }
+}
+```
+
+### `POST /api/auth/refresh`
+
+Request: `{ "refreshToken": "eyJ..." }`
+
+Response sama seperti login. Refresh token lama langsung dicabut (rotasi).
+
+### `POST /api/auth/logout`
+
+Request: `{ "refreshToken": "eyJ..." }`
+
+Response: `{ "status": "ok", "message": "Logout berhasil." }`
+
+### `GET /api/auth/me`
+
+Response `200`:
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "id": 1,
+    "nama": "Ketua RT",
+    "username": "ketuart",
+    "no_hp": "081200000001",
+    "alamat": "Sekretariat RT",
+    "role": "ketua_rt"
+  }
+}
+```
+
+---
+
+## 2. Warga
+
+Akses seluruh endpoint: **Ketua RT**.
+
+### `POST /api/warga`
+
+Request:
+
+```json
+{
+  "nama": "Budi Santoso",
+  "username": "warga01",
+  "password": "Warga123!",
+  "noHp": "081200000002",
+  "alamat": "Blok A No. 1"
+}
+```
+
+Response `201`:
+
+```json
+{
+  "status": "ok",
+  "message": "Data warga dan akun login berhasil dibuat.",
+  "data": {
+    "id": 2,
+    "nama": "Budi Santoso",
+    "username": "warga01",
+    "noHp": "081200000002",
+    "alamat": "Blok A No. 1",
+    "role": "warga"
+  }
+}
+```
+
+### `GET /api/warga?search=budi&includeInactive=1`
+
+Response `200`:
+
+```json
+{
+  "status": "ok",
+  "data": [
+    {
+      "id": 2,
+      "nama": "Budi Santoso",
+      "username": "warga01",
+      "noHp": "081200000002",
+      "alamat": "Blok A No. 1",
+      "role": "warga",
+      "isActive": true,
+      "deletedAt": null,
+      "createdAt": "2026-12-06 14:00:00",
+      "updatedAt": "2026-12-06 14:00:00"
+    }
+  ]
+}
+```
+
+### `PUT /api/warga/:id`
+
+Semua field opsional. Kirim `password` hanya bila ingin mengganti kata sandi;
+perubahan kata sandi mencabut seluruh sesi warga tersebut.
+
+```json
+{
+  "nama": "Budi Santoso Baru",
+  "noHp": "081200000002",
+  "alamat": "Blok A No. 1",
+  "password": "SandiBaru123!"
+}
+```
+
+### `DELETE /api/warga/:id`
+
+Response `200`:
+
+```json
+{
+  "status": "ok",
+  "message": "Warga Budi Santoso berhasil dihapus.",
+  "data": { "id": 2, "mode": "hard" }
+}
+```
+
+`mode` bernilai `soft` bila warga memiliki riwayat ronda; data dinonaktifkan,
+bukan dihapus permanen. Penghapusan ditolak `409` bila masih ada jadwal
+mendatang berstatus `terjadwal`.
+
+---
+
+## 3. Jadwal Ronda
+
+### `POST /api/jadwal` (Ketua RT)
+
+```json
+{
+  "tanggal": "2026-12-10",
+  "shift": "shift_1",
+  "pos": "Pos Utama",
+  "peserta": [2, 4]
+}
+```
+
+Nilai `shift`: `shift_1` (21.00–24.00) atau `shift_2` (00.00–03.00).
+`peserta` berisi ID warga, minimal satu.
+
+Response `201`:
+
+```json
+{
+  "status": "ok",
+  "message": "Jadwal ronda berhasil dibuat.",
+  "data": {
+    "id": 1,
+    "tanggal": "2026-12-10",
+    "shift": "shift_1",
+    "shiftLabel": "Shift 1 (21.00–24.00)",
+    "pos": "Pos Utama",
+    "status": "terjadwal",
+    "createdBy": 1,
+    "createdByName": "Ketua RT",
+    "peserta": [
+      { "userId": 2, "nama": "Budi Santoso", "username": "warga01", "noHp": "081200000002" },
+      { "userId": 4, "nama": "Agus Wijaya", "username": "warga03", "noHp": "081200000004" }
+    ],
+    "createdAt": "2026-12-08 10:00:00",
+    "updatedAt": "2026-12-08 10:00:00"
+  }
+}
+```
+
+### `GET /api/jadwal` (Ketua RT)
+
+Query opsional: `tanggal`, `shift`, `status`, `search`.
+
+### `GET /api/jadwal/saya` (semua role)
+
+Mengembalikan jadwal tempat pengguna menjadi peserta.
+
+### `GET /api/jadwal/:id`
+
+Ketua RT dapat melihat semua; Warga hanya jadwal yang melibatkannya.
+
+### `PUT /api/jadwal/:id` (Ketua RT)
+
+Field opsional: `tanggal`, `shift`, `pos`, `status`, `peserta`.
+Status: `terjadwal`, `selesai`, `dibatalkan`.
+
+### `DELETE /api/jadwal/:id` (Ketua RT)
+
+Menghapus jadwal beserta kehadiran dan tukar giliran terkait (cascade).
+
+---
+
+## 4. Kehadiran
+
+Status yang dipakai: `hadir`, `izin`, `sakit`, `tidak_hadir`.
+
+### `POST /api/kehadiran` (Ketua RT)
+
+```json
+{
+  "jadwalId": 1,
+  "userId": 2,
+  "status": "hadir",
+  "catatan": "Tepat waktu"
+}
+```
+
+Response `201`:
+
+```json
+{
+  "status": "ok",
+  "message": "Kehadiran berhasil dicatat.",
+  "data": { "id": 1, "jadwalId": 1, "userId": 2, "status": "hadir", "catatan": "Tepat waktu" }
+}
+```
+
+### `GET /api/kehadiran/jadwal/:jadwalId` (Ketua RT)
+
+Menampilkan seluruh peserta sebuah jadwal. Peserta yang belum dicatat memiliki
+`status: null` dan `statusLabel: "Belum dicatat"`.
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "jadwal": { "id": 1, "tanggal": "2026-12-10", "shift": "shift_1", "pos": "Pos Utama", "status": "terjadwal" },
+    "peserta": [
+      {
+        "userId": 2,
+        "nama": "Budi Santoso",
+        "username": "warga01",
+        "kehadiranId": 1,
+        "status": "hadir",
+        "statusLabel": "Hadir",
+        "catatan": "Tepat waktu",
+        "dicatatOleh": 1,
+        "dicatatOlehNama": "Ketua RT",
+        "createdAt": "2026-12-10 23:00:00",
+        "updatedAt": "2026-12-10 23:00:00"
+      }
+    ]
+  }
+}
+```
+
+### `GET /api/kehadiran/saya` (Warga)
+
+Riwayat kehadiran sendiri. Query opsional: `periode=YYYY-MM`, `status`.
+
+### `GET /api/kehadiran` (Ketua RT)
+
+Query opsional: `jadwalId`, `userId`, `status`, `tanggal`, `periode`, `search`.
+
+### `PUT /api/kehadiran/:id` / `DELETE /api/kehadiran/:id` (Ketua RT)
+
+`PUT` menerima `status` dan/atau `catatan`.
+
+---
+
+## 5. Tukar Giliran
+
+### `GET /api/tukar`
+
+- Ketua RT: seluruh pengajuan.
+- Warga: pengajuan yang dibuat dan yang ditujukan kepadanya.
+- Query: `status`, `peran` (`diajukan`/`diterima`), `jadwalId`, `periode`, `search`.
+
+Contoh item response:
+
+```json
+{
+  "id": 1,
+  "jadwalId": 1,
+  "pengajuId": 2,
+  "penggantiId": 4,
+  "alasan": "Ada acara keluarga",
+  "status": "menunggu",
+  "diputuskanOleh": null,
+  "diputuskanOlehNama": null,
+  "diputuskanAt": null,
+  "jadwal": { "id": 1, "tanggal": "2026-12-10", "shift": "shift_1", "pos": "Pos Utama", "status": "terjadwal" },
+  "pengaju": { "id": 2, "nama": "Budi Santoso", "username": "warga01" },
+  "pengganti": { "id": 4, "nama": "Agus Wijaya", "username": "warga03" },
+  "createdAt": "2026-12-08 11:00:00",
+  "updatedAt": "2026-12-08 11:00:00"
+}
+```
+
+### `GET /api/tukar/kandidat/:jadwalId`
+
+Daftar warga aktif yang tidak sedang bertugas pada tanggal + shift yang sama
+dan bukan pengaju. Dipakai untuk mengisi pilihan calon pengganti.
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "jadwal": { "id": 1, "tanggal": "2026-12-10", "shift": "shift_1" },
+    "kandidat": [
+      { "id": 3, "nama": "Siti Aminah", "username": "warga02", "no_hp": "081200000003" }
+    ]
+  }
+}
+```
+
+### `POST /api/tukar` (Warga)
+
+```json
+{ "jadwalId": 1, "penggantiId": 3, "alasan": "Ada acara keluarga" }
+```
+
+### `PUT /api/tukar/:id` (Warga pengaju, status masih `menunggu`)
+
+```json
+{ "penggantiId": 5, "alasan": "Alasan diperbarui" }
+```
+
+### `DELETE /api/tukar/:id` (Warga pengaju, status masih `menunggu`)
+
+Membatalkan pengajuan (baris dihapus).
+
+### `POST /api/tukar/:id/setujui` (Calon pengganti)
+
+Dalam satu transaksi: penugasan pengaju diganti pengganti, kehadiran
+disesuaikan, status pengajuan menjadi `disetujui`, dan pengajuan lain untuk
+jadwal yang sama otomatis ditolak.
+
+### `POST /api/tukar/:id/tolak` (Calon pengganti)
+
+Body opsional: `{ "catatan": "Alasan penolakan" }`.
+
+---
+
+## 6. Catatan Kejadian
+
+### `POST /api/catatan` (Warga)
+
+```json
+{
+  "judul": "Lampu pos mati",
+  "deskripsi": "Lampu penerangan pos depan padam sejak pukul 22.00.",
+  "waktuKejadian": "2026-12-10 22:30:00",
+  "fotoNama": "foto_001.jpg"
+}
+```
+
+`fotoNama` hanya nama berkas, bukan path. Berkas foto disimpan di penyimpanan
+lokal perangkat melalui Photo Picker. Format JPG/PNG dan batas 5 MB divalidasi
+di sisi Android.
+
+Response `201`:
+
+```json
+{
+  "status": "ok",
+  "message": "Catatan kejadian berhasil disimpan.",
+  "data": {
+    "id": 1,
+    "userId": 3,
+    "judul": "Lampu pos mati",
+    "deskripsi": "Lampu penerangan pos depan padam sejak pukul 22.00.",
+    "waktuKejadian": "2026-12-10 22:30:00",
+    "tanggalKejadian": "2026-12-10",
+    "fotoNama": "foto_001.jpg",
+    "pemilik": { "id": 3, "nama": "Siti Aminah", "username": "warga02" },
+    "isMine": true,
+    "createdAt": "2026-12-10 22:35:00",
+    "updatedAt": "2026-12-10 22:35:00"
+  }
+}
+```
+
+### `GET /api/catatan`
+
+Semua pengguna dapat melihat seluruh catatan. Query: `search`, `periode`,
+`from`, `to`, `userId`, `limit` (maks 200), `offset`.
+
+### `PUT /api/catatan/:id` / `DELETE /api/catatan/:id`
+
+Hanya pembuat catatan (Warga pemilik).
+
+---
+
+## 7. Rekap & Ekspor
+
+Akses: **Ketua RT**. `periode` berformat `YYYY-MM`; bila kosong dipakai bulan
+berjalan (WIB).
+
+### `GET /api/rekap?periode=2026-12`
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "periode": "2026-12",
+    "data": [
+      {
+        "userId": 2,
+        "nama": "Budi Santoso",
+        "username": "warga01",
+        "totalTugas": 4,
+        "hadir": 3,
+        "izin": 1,
+        "sakit": 0,
+        "tidakHadir": 0,
+        "belumDicatat": 0,
+        "persentaseKehadiran": 75
+      }
+    ],
+    "ringkasan": {
+      "totalTugas": 4,
+      "hadir": 3,
+      "izin": 1,
+      "sakit": 0,
+      "tidakHadir": 0,
+      "belumDicatat": 0,
+      "totalJadwal": 2,
+      "persentaseKehadiran": 75,
+      "kosong": false
+    }
+  }
+}
+```
+
+### `GET /api/rekap/detail?periode=2026-12`
+
+Rincian setiap penugasan:
+
+```json
+{
+  "status": "ok",
+  "data": [
+    {
+      "tanggal": "2026-12-10",
+      "shift": "shift_1",
+      "pos": "Pos Utama",
+      "jadwalStatus": "terjadwal",
+      "userId": 2,
+      "nama": "Budi Santoso",
+      "username": "warga01",
+      "statusKehadiran": "hadir",
+      "catatan": "Tepat waktu"
+    }
+  ]
+}
+```
+
+### `GET /api/rekap/export?periode=2026-12`
+
+Response `200` dengan `Content-Type: text/csv` dan
+`Content-Disposition: attachment; filename="rekap_ronda_2026-12.csv"`.
+
+Isi CSV (UTF-8 dengan BOM):
+
+```csv
+Nama,Username,Total Tugas,Hadir,Izin,Sakit,Tidak Hadir,Belum Dicatat,Persentase Kehadiran (%)
+Budi Santoso,warga01,4,3,1,0,0,0,75
+TOTAL,,4,3,1,0,0,0,75
+```
+
+Aplikasi Android menyimpan isi CSV ke penyimpanan lokal perangkat. Bila periode
+tidak memiliki data, API membalas `404` dengan pesan dan **tidak** membuat berkas
+kosong (FR-REK-08).

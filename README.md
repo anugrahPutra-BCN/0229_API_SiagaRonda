@@ -18,6 +18,15 @@ kehadiran, tukar giliran, catatan kejadian, serta rekap dan ekspor CSV.
 | Driver | `mysql2` |
 | Zona waktu | WIB (UTC+7) |
 
+## Dokumentasi
+
+| Dokumen | Isi |
+|---|---|
+| [`docs/ERD.md`](docs/ERD.md) | ERD, data dictionary, dan aturan integritas |
+| [`docs/API.md`](docs/API.md) | Kontrak request/response untuk aplikasi Android |
+| [`docs/PEMETAAN_FR.md`](docs/PEMETAAN_FR.md) | Pemetaan setiap FR SRS ke implementasi |
+| [`tests/e2e.ps1`](tests/e2e.ps1) | Skrip uji end-to-end 58 skenario |
+
 ## Status Fitur
 
 Diperbarui setiap minggu. Status: ⬜ belum · 🟡 berjalan · ✅ selesai.
@@ -66,7 +75,9 @@ api/
 │   ├── apply-schema.js   # npm run db:schema
 │   └── seed.js           # npm run db:seed
 ├── docs/
-│   └── ERD.md            # ERD + data dictionary
+│   ├── ERD.md            # ERD + data dictionary
+│   ├── API.md            # kontrak request/response
+│   └── PEMETAAN_FR.md    # pemetaan FR SRS → implementasi
 ├── src/
 │   ├── config/
 │   │   ├── db.js         # connection pool MySQL (WIB)
@@ -78,6 +89,8 @@ api/
 │   ├── routes/           # pemetaan endpoint per grup
 │   ├── utils/            # JWT, tanggal, CSV, validasi, error
 │   └── index.js          # Express + /health
+├── tests/
+│   └── e2e.ps1           # uji end-to-end 58 skenario
 ├── .env.example
 ├── package.json
 └── README.md
