@@ -214,7 +214,37 @@ Mendukung logout yang mencabut refresh token di server (FR-AUTH-06).
 | `revoked_at` | DATETIME | Ya | Diisi saat logout/rotasi |
 | `created_at` | DATETIME | Tidak | Audit waktu |
 
-## 3. Aturan Integritas di Service Layer
+## 3. Tabel Pendukung di Luar Lima Entitas SRS
+
+SRS bagian B.4.1 menyebut lima entitas utama: `USERS`, `JADWAL_RONDA`,
+`KEHADIRAN`, `TUKAR_GILIRAN`, dan `CATATAN_KEJADIAN`. Kelima entitas itu tetap
+dipakai apa adanya; tidak ada entitas bisnis yang ditambah atau dihilangkan.
+Dua tabel berikut hanya **tabel pendukung** (bukan entitas bisnis baru) agar
+FR di SRS dapat dijalankan:
+
+1. **`jadwal_peserta`** — kamus data `JADWAL_RONDA` di SRS tidak memuat kolom
+   penghubung ke warga dan juga tidak memuat `pos`, padahal FR-JDW-01
+   mewajibkan jadwal berisi tanggal, shift, **pos**, dan **minimal satu warga
+   yang bertugas**. FR-JDW-03 (warga melihat jadwalnya), FR-JDW-06 (cari
+   berdasarkan informasi warga), FR-JDW-08 (anti-bentrok), dan FR-TKG-06
+   ("memperbarui peserta jadwal") juga membutuhkan relasi jadwal–warga.
+   Karena satu jadwal dapat berisi beberapa warga dan satu warga dapat bertugas
+   di banyak jadwal, relasinya banyak-ke-banyak sehingga perlu tabel penghubung.
+   Kolom salinan `tanggal` dan `shift` dipakai agar constraint
+   `UNIQUE (user_id, tanggal, shift)` dapat menegakkan anti-bentrok di level
+   database.
+
+2. **`refresh_tokens`** — FR-AUTH-05/06 mewajibkan refresh token dapat
+   diperbarui dan **dicabut di server saat logout**, sedangkan JWT bersifat
+   stateless. Server perlu menyimpan daftar token (dalam bentuk hash SHA-256)
+   untuk dapat mencabutnya. Tabel ini adalah sarana teknis autentikasi, bukan
+   data bisnis, sehingga tidak dicantumkan pada kamus data SRS.
+
+Dengan demikian, bila pembimbing menghitung "lima entitas utama", jumlahnya
+tetap lima; `jadwal_peserta` dan `refresh_tokens` adalah implementasi teknis
+yang mendukung FR, dan sengaja diberi komentar "pendukung" pada `schema.sql`.
+
+## 4. Aturan Integritas di Service Layer
 
 1. Tanggal jadwal ≥ hari ini (FR-JDW-01).
 2. Minimal satu peserta per jadwal (FR-JDW-01).
@@ -230,7 +260,7 @@ Mendukung logout yang mencabut refresh token di server (FR-AUTH-06).
    dalam **satu transaksi** (FR-TKG-06).
 8. Satu warga hanya boleh punya satu pengajuan aktif (`menunggu`) per jadwal.
 
-## 4. Catatan Implementasi
+## 5. Catatan Implementasi
 
 - Semua tabel `InnoDB`, `utf8mb4`, `utf8mb4_unicode_ci`.
 - Waktu disimpan sebagai `DATETIME` dan diperlakukan sebagai **WIB (UTC+7)**.
