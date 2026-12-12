@@ -138,7 +138,19 @@ Response `201`:
 }
 ```
 
-### `GET /api/warga?search=budi&includeInactive=1`
+### `GET /api/warga`
+
+Akses: **Ketua RT**. Semua query opsional:
+
+| Query | Contoh | Arti |
+|---|---|---|
+| `search` | `budi` | Cari pada nama, username, no. HP, atau alamat |
+| `includeInactive` | `1` | Ikutkan warga nonaktif (hasil soft delete); nilai `1`/`true` |
+| `status` | `nonaktif` | Hanya tampilkan warga nonaktif |
+
+Contoh lengkap: `GET /api/warga?search=budi&includeInactive=1` berarti
+"cari kata **budi** pada data warga, dan sertakan juga akun yang sudah
+dinonaktifkan". Tanpa `includeInactive`, hanya warga aktif yang dikembalikan.
 
 Response `200`:
 

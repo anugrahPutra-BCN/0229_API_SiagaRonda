@@ -155,7 +155,7 @@ Semua endpoint selain auth dan health memerlukan header
 
 | Method | Endpoint | Akses | Keterangan |
 |---|---|---|---|
-| GET | `/api/warga?search=&includeInactive=1` | Ketua RT | Daftar + pencarian warga |
+| GET | `/api/warga` | Ketua RT | Daftar + pencarian warga (`?search=…&includeInactive=1`) |
 | POST | `/api/warga` | Ketua RT | Tambah warga sekaligus akun login |
 | GET | `/api/warga/:id` | Ketua RT | Detail warga |
 | PUT | `/api/warga/:id` | Ketua RT | Ubah data warga |
