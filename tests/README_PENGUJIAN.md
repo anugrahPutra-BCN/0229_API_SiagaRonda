@@ -4,10 +4,11 @@ Folder ini menyediakan dua bentuk data uji:
 
 | Berkas | Isi |
 |---|---|
-| `SiagaRonda.postman_collection.json` | **67 request** siap klik, terbagi 9 folder, sudah otomatis menyimpan token dan ID |
+| `SiagaRonda.postman_collection.json` | **69 request** siap klik, terbagi 9 folder, sudah otomatis menyimpan token dan ID |
 | `SiagaRonda.postman_environment.json` | Variabel lingkungan (`baseUrl`, token, ID, tanggal uji) |
 | `endpoint-data.json` | **Data JSON seluruh 40 endpoint** (method, path, akses, query, body, status sukses) |
-| `e2e.ps1` | Skrip uji otomatis 61 skenario (pembanding) |
+| `build-collection.js` | Generator koleksi + environment (jalankan `node tests/build-collection.js` bila kontrak berubah) |
+| `e2e.ps1` | Skrip uji otomatis 66 skenario (pembanding) |
 
 Koleksi memakai format **Postman Collection v2.1**, sehingga dapat diimpor ke
 **Postman** maupun **Thunder Client**. Saat diimpor ke Thunder Client, skrip
@@ -63,7 +64,7 @@ Anda, jalankan per folder sesuai urutan.
 
 Saat request **01. Login Ketua RT** dijalankan, skrip akan mengisi:
 
-- `tokenKetua`, `tokenWarga1`, `tokenWarga2`, `tokenWarga3`
+- `tokenKetua`, `tokenWarga1`, `tokenWarga2`, `tokenWarga3`, `tokenWarga3Lama`
 - `tanggalUji` = hari ini + 3 hari, `periodeUji`, `tanggalGanti`
 - `usernameWargaUji` dan `usernamePengganti` yang unik
 
@@ -79,7 +80,7 @@ Karena itu **jangan melompati folder 01**; tanpa login, token masih kosong.
 
 | Folder | Request | Fokus |
 |---|---|---|
-| 01. Auth | 7 | Login 4 akun, profil, rotasi refresh token, token lama ditolak |
+| 01. Auth | 8 | Login 4 akun, profil, rotasi refresh token, refresh & access token lama ditolak |
 | 02. Warga | 7 | CRUD, pencarian, guard role, validasi username/password |
 | 03. Jadwal Ronda | 8 | CRUD, anti-bentrok, tanggal lampau, akses peserta |
 | 04. Kehadiran | 7 | Catat, duplikat, non-peserta, riwayat, guard role |
@@ -87,11 +88,17 @@ Karena itu **jangan melompati folder 01**; tanpa login, token masih kosong.
 | 06. Catatan Kejadian | 6 | Buat, hak milik, pencarian, path traversal foto |
 | 07. Rekap & Ekspor | 5 | Ringkasan, detail, guard role, CSV, periode kosong |
 | 08. Aturan Hapus | 12 | Soft/hard delete, auto-tolak tukar, cascade, guard jadwal |
-| 09. Lain-lain | 3 | 404, logout, refresh setelah logout |
+| 09. Lain-lain | 4 | 404, logout, refresh & access token setelah logout ditolak |
 
 Setiap request punya test `HTTP <kode>` dan sebagian mengecek isi respons
 (role, jumlah peserta, status, isi CSV, dan sebagainya). Hasil yang diharapkan:
 **semua test hijau** dan tidak ada request berstatus tak terduga.
+
+Folder 01 memakai akun `warga03` untuk membuktikan dua hal sekaligus:
+`refreshToken` lama ditolak `401`, dan `accessToken` lama juga ditolak `401`
+setelah rotasi. Folder 09 mengulang pemeriksaan yang sama setelah logout.
+Token yang masih berlaku diperbarui otomatis ke variabel environment, jadi
+folder 02–08 tetap berjalan normal.
 
 ---
 

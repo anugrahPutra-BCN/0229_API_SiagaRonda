@@ -75,6 +75,23 @@ try {
   $t2 = $w2.accessToken
   $t3 = $w3.accessToken
 
+  # Rotasi refresh token: sesi lama harus langsung berakhir, tidak menunggu
+  # access token kedaluwarsa (FR-AUTH-05, SEC-07).
+  $refreshLama = $w3.refreshToken
+  $rotasi = Call POST '/api/auth/refresh' $null @{ refreshToken = $refreshLama }
+  Check 'Refresh token menghasilkan token baru (200)' ($rotasi.ok -and $rotasi.body.data.accessToken)
+  $rotasiLagi = Call POST '/api/auth/refresh' $null @{ refreshToken = $refreshLama }
+  Check 'Refresh token lama ditolak setelah rotasi (401)' ($rotasiLagi.status -eq 401)
+  $aksesLama = Call GET '/api/auth/me' $t3
+  Check 'Access token lama ditolak setelah rotasi (401)' ($aksesLama.status -eq 401)
+  $t3 = $rotasi.body.data.accessToken
+  $w3 = [pscustomobject]@{
+    accessToken  = $t3
+    refreshToken = $rotasi.body.data.refreshToken
+  }
+  $aksesBaru = Call GET '/api/auth/me' $t3
+  Check 'Access token hasil rotasi dapat dipakai (200)' ($aksesBaru.ok)
+
   Write-Output '=== WARGA (CRUDS + guard) ==='
   $list = Call GET '/api/warga' $kt
   Check 'Ketua RT dapat melihat daftar warga' ($list.ok -and $list.body.data.Count -ge 8)
@@ -326,6 +343,8 @@ try {
   $logout = Call POST '/api/auth/logout' $null @{ refreshToken = $w3.refreshToken }
   $refreshAfter = Call POST '/api/auth/refresh' $null @{ refreshToken = $w3.refreshToken }
   Check 'Logout mencabut refresh token (401)' ($logout.ok -and $refreshAfter.status -eq 401)
+  $meAfterLogout = Call GET '/api/auth/me' $t3
+  Check 'Access token ditolak setelah logout (401)' ($meAfterLogout.status -eq 401)
 
   Write-Output ''
   Write-Output "HASIL: $script:pass lulus, $script:fail gagal"

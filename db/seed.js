@@ -52,7 +52,11 @@ async function upsertUser(connection, data) {
     if (RESET) {
       const hash = await bcrypt.hash(data.password, BCRYPT_COST);
       await connection.execute(
-        'UPDATE users SET password_hash = ?, role = ?, is_active = 1, deleted_at = NULL WHERE id = ?',
+        `UPDATE users
+            SET password_hash = ?, role = ?, is_active = 1, deleted_at = NULL,
+                refresh_token_hash = NULL, refresh_token_expires_at = NULL,
+                session_version = session_version + 1
+          WHERE id = ?`,
         [hash, data.role, rows[0].id]
       );
       return { ...data, action: 'password direset' };

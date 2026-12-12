@@ -83,7 +83,7 @@
         "refreshToken": "{{refreshToken}}"
       },
       "sukses": 200,
-      "keterangan": "Merotasi refresh token: token lama langsung tidak berlaku. Gagal 401 bila token tidak cocok/kedaluwarsa."
+      "keterangan": "Merotasi refresh token: token lama langsung tidak berlaku, dan access token lama ikut ditolak 401. Gagal 401 bila token tidak cocok/kedaluwarsa."
     },
     {
       "no": 5,
@@ -97,7 +97,7 @@
         "refreshToken": "{{refreshToken}}"
       },
       "sukses": 200,
-      "keterangan": "Mencabut refresh token di server. Setelah logout, refresh dengan token yang sama dibalas 401."
+      "keterangan": "Mencabut refresh token di server dan menaikkan versi sesi, sehingga access token lama langsung ditolak. Setelah logout, refresh dengan token yang sama dibalas 401."
     },
     {
       "no": 6,

@@ -9,6 +9,9 @@ Daftar endpoint lengkap ada di [`../README.md`](../README.md).
 - **Autentikasi:** `Authorization: Bearer <accessToken>`.
 - **Tanggal:** `YYYY-MM-DD`. **Tanggal + jam:** `YYYY-MM-DD HH:mm:ss` (WIB).
 - **Zona waktu:** seluruh waktu memakai WIB (UTC+7).
+- **Sesi:** access token 15 menit, refresh token 7 hari. Setiap request
+  terautentikasi juga mencocokkan versi sesi di database, sehingga token dari
+  sesi yang sudah di-refresh/di-logout langsung dibalas `401`.
 
 ## Format Response
 
@@ -66,13 +69,19 @@ Response `200`:
 
 Request: `{ "refreshToken": "eyJ..." }`
 
-Response sama seperti login. Refresh token lama langsung dicabut (rotasi).
+Response sama seperti login. Refresh token lama langsung dicabut (rotasi) dan
+`session_version` akun dinaikkan, sehingga **access token lama juga langsung
+ditolak** (`401`) walaupun masa 15 menitnya belum habis. Klien harus segera
+memakai `accessToken` baru dari respons ini.
 
 ### `POST /api/auth/logout`
 
 Request: `{ "refreshToken": "eyJ..." }`
 
 Response: `{ "status": "ok", "message": "Logout berhasil." }`
+
+Logout mencabut refresh token dan menaikkan `session_version`, sehingga access
+token yang masih tersimpan di perangkat langsung tidak berlaku.
 
 ### `GET /api/auth/me`
 

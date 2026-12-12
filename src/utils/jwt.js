@@ -10,6 +10,7 @@ function signAccessToken(user) {
       role: user.role,
       username: user.username,
       nama: user.nama,
+      ver: Number(user.session_version || 0),
     },
     env.jwt.accessSecret,
     { expiresIn: env.jwt.accessExpires, issuer: env.jwt.issuer }
@@ -18,7 +19,12 @@ function signAccessToken(user) {
 
 function signRefreshToken(user) {
   return jwt.sign(
-    { sub: String(user.id), type: 'refresh', jti: crypto.randomUUID() },
+    {
+      sub: String(user.id),
+      type: 'refresh',
+      jti: crypto.randomUUID(),
+      ver: Number(user.session_version || 0),
+    },
     env.jwt.refreshSecret,
     { expiresIn: env.jwt.refreshExpires, issuer: env.jwt.issuer }
   );

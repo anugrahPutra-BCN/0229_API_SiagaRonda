@@ -26,10 +26,10 @@ kehadiran, tukar giliran, catatan kejadian, serta rekap dan ekspor CSV.
 | [`docs/API.md`](docs/API.md) | Kontrak request/response untuk aplikasi Android |
 | [`docs/PEMETAAN_FR.md`](docs/PEMETAAN_FR.md) | Pemetaan setiap FR SRS ke implementasi |
 | [`tests/README_PENGUJIAN.md`](tests/README_PENGUJIAN.md) | Panduan impor & menjalankan koleksi Thunder Client/Postman |
-| [`tests/SiagaRonda.postman_collection.json`](tests/SiagaRonda.postman_collection.json) | Koleksi 67 request siap impor (Postman v2.1, kompatibel Thunder Client) |
+| [`tests/SiagaRonda.postman_collection.json`](tests/SiagaRonda.postman_collection.json) | Koleksi 69 request siap impor (Postman v2.1, kompatibel Thunder Client) |
 | [`tests/SiagaRonda.postman_environment.json`](tests/SiagaRonda.postman_environment.json) | Environment `baseUrl`, token, ID, dan tanggal uji |
 | [`tests/endpoint-data.json`](tests/endpoint-data.json) | Data JSON seluruh 40 endpoint (method, path, akses, body) |
-| [`tests/e2e.ps1`](tests/e2e.ps1) | Skrip uji end-to-end 61 skenario |
+| [`tests/e2e.ps1`](tests/e2e.ps1) | Skrip uji end-to-end 66 skenario |
 
 ## Status Fitur
 
@@ -94,7 +94,7 @@ api/
 │   ├── utils/            # JWT, tanggal, CSV, validasi, peserta, error
 │   └── index.js          # Express + /health
 ├── tests/
-│   └── e2e.ps1           # uji end-to-end 61 skenario
+│   └── e2e.ps1           # uji end-to-end 66 skenario
 ├── .env.example
 ├── package.json
 └── README.md
@@ -229,6 +229,7 @@ Semua endpoint selain auth dan health memerlukan header
 | Jumlah tabel | **Lima** sesuai SRS B.4.1: `users`, `jadwal_ronda`, `kehadiran`, `tukar_giliran`, `catatan_kejadian` |
 | Peserta jadwal | Array ID warga pada kolom JSON `jadwal_ronda.peserta_ids`; validasi dan anti-bentrok dilakukan service layer (FR-JDW-01/03/06/08, FR-TKG-06) |
 | Sesi refresh token | Satu sesi aktif per akun pada kolom `users.refresh_token_hash` dan `users.refresh_token_expires_at`; logout mencabut token (FR-AUTH-05/06) |
+| Pencabutan access token | Setiap token membawa klaim `ver` yang dicocokkan dengan `users.session_version`; login/refresh/logout/ganti password menaikkan versi sehingga token sesi lama langsung `401` (SEC-07) |
 | Persetujuan tukar giliran | Dilakukan **calon pengganti**; Ketua RT hanya memantau (FR-TKG-05/08) |
 | Pembatalan tukar | Baris pengajuan dihapus selama status `menunggu` (FR-TKG-04) |
 | Status kehadiran | `hadir`, `izin`, `sakit`, `tidak_hadir` (SRS tidak merinci nilai) |
@@ -238,10 +239,11 @@ Semua endpoint selain auth dan health memerlukan header
 
 ## Pengujian
 
-Pengujian end-to-end manual mencakup **61 skenario** pada seluruh grup endpoint:
-login, rotasi refresh token, guard role, CRUDS warga/jadwal/kehadiran, bentrok
-jadwal, alur persetujuan tukar giliran, hak milik catatan, rekap, ekspor CSV,
-cascade delete, dan logout. Hasil terakhir: **61 lulus**.
+Pengujian end-to-end manual mencakup **66 skenario** pada seluruh grup endpoint:
+login, rotasi refresh token, pencabutan access token lama, guard role, CRUDS
+warga/jadwal/kehadiran, bentrok jadwal, alur persetujuan tukar giliran, hak
+milik catatan, rekap, ekspor CSV, cascade delete, dan logout. Hasil terakhir:
+**66 lulus**.
 
 Dua cara menjalankan:
 

@@ -35,14 +35,15 @@ function buildAuthResponse(user) {
 
 /**
  * Menyimpan satu sesi aktif per akun pada kolom `users`.
- * Login baru menggantikan sesi lama (single active session).
+ * Login baru menggantikan sesi lama (single active session) sekaligus
+ * menaikkan `session_version` agar access token sesi lama langsung ditolak.
  */
-async function storeRefreshToken(connection, userId, token) {
+async function storeRefreshToken(connection, userId, token, sessionVersion) {
   await connection.execute(
     `UPDATE users
-        SET refresh_token_hash = ?, refresh_token_expires_at = ?
+        SET refresh_token_hash = ?, refresh_token_expires_at = ?, session_version = ?
       WHERE id = ?`,
-    [hashToken(token), tokenExpiryDate(token), userId]
+    [hashToken(token), tokenExpiryDate(token), sessionVersion, userId]
   );
 }
 
@@ -65,7 +66,7 @@ async function login(req, res, next) {
   try {
     const [rows] = await connection.execute(
       `SELECT id, nama, username, password_hash, no_hp, alamat, role,
-              is_active, deleted_at
+              is_active, deleted_at, session_version
          FROM users WHERE username = ? LIMIT 1`,
       [username]
     );
@@ -82,8 +83,10 @@ async function login(req, res, next) {
       });
     }
 
+    const nextVersion = Number(user.session_version || 0) + 1;
+    user.session_version = nextVersion;
     const response = buildAuthResponse(user);
-    await storeRefreshToken(connection, user.id, response.refreshToken);
+    await storeRefreshToken(connection, user.id, response.refreshToken, nextVersion);
 
     return res.json({ status: 'ok', data: response });
   } catch (error) {
@@ -123,7 +126,7 @@ async function refresh(req, res, next) {
 
     const [rows] = await connection.execute(
       `SELECT id, nama, username, no_hp, alamat, role, is_active, deleted_at,
-              refresh_token_hash, refresh_token_expires_at
+              refresh_token_hash, refresh_token_expires_at, session_version
          FROM users WHERE id = ? LIMIT 1 FOR UPDATE`,
       [payload.sub]
     );
@@ -137,6 +140,7 @@ async function refresh(req, res, next) {
       user.is_active !== 1 ||
       user.deleted_at !== null ||
       user.refresh_token_hash !== hashToken(token) ||
+      Number(payload.ver || 0) !== Number(user.session_version) ||
       expired
     ) {
       await connection.rollback();
@@ -146,8 +150,10 @@ async function refresh(req, res, next) {
       });
     }
 
+    const nextVersion = Number(user.session_version || 0) + 1;
+    user.session_version = nextVersion;
     const response = buildAuthResponse(user);
-    await storeRefreshToken(connection, user.id, response.refreshToken);
+    await storeRefreshToken(connection, user.id, response.refreshToken, nextVersion);
 
     await connection.commit();
     return res.json({ status: 'ok', data: response });
@@ -184,7 +190,9 @@ async function logout(req, res, next) {
   try {
     await pool.execute(
       `UPDATE users
-          SET refresh_token_hash = NULL, refresh_token_expires_at = NULL
+          SET refresh_token_hash = NULL,
+              refresh_token_expires_at = NULL,
+              session_version = session_version + 1
         WHERE refresh_token_hash = ?`,
       [hashToken(token)]
     );
@@ -201,16 +209,22 @@ async function logout(req, res, next) {
 async function me(req, res, next) {
   try {
     const [rows] = await pool.execute(
-      `SELECT id, nama, username, no_hp, alamat, role, is_active, deleted_at
+      `SELECT id, nama, username, no_hp, alamat, role, is_active, deleted_at,
+              session_version
          FROM users WHERE id = ? LIMIT 1`,
       [req.user.sub]
     );
     const user = rows[0];
 
-    if (!user || user.is_active !== 1 || user.deleted_at !== null) {
+    if (
+      !user ||
+      user.is_active !== 1 ||
+      user.deleted_at !== null ||
+      Number(req.user.ver || 0) !== Number(user.session_version)
+    ) {
       return res.status(401).json({
         status: 'error',
-        message: 'Akun tidak aktif.',
+        message: 'Sesi sudah berakhir. Silakan login kembali.',
       });
     }
 

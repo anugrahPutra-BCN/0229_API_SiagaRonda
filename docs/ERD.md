@@ -30,6 +30,7 @@ erDiagram
         DATETIME deleted_at
         CHAR refresh_token_hash
         DATETIME refresh_token_expires_at
+        INT session_version
         DATETIME created_at
         DATETIME updated_at
     }
@@ -106,6 +107,7 @@ Manajemen Data Warga (FR-WRG-01); akun Ketua RT dibuat lewat seed (FR-AUTH-02).
 | `deleted_at` | DATETIME | Ya | Penanda soft delete |
 | `refresh_token_hash` | CHAR(64) | Ya | SHA-256 refresh token sesi aktif |
 | `refresh_token_expires_at` | DATETIME | Ya | Kedaluwarsa refresh token |
+| `session_version` | INT UNSIGNED | Tidak | Versi sesi; token dengan versi lama ditolak |
 | `created_at`, `updated_at` | DATETIME | Tidak | Audit waktu |
 
 Indeks: `uq_users_username`, `uq_users_refresh_hash`, `idx_users_role`,
@@ -113,7 +115,10 @@ Indeks: `uq_users_username`, `uq_users_refresh_hash`, `idx_users_role`,
 
 > `refresh_token_hash` dan `refresh_token_expires_at` adalah kolom teknis untuk
 > memenuhi FR-AUTH-05/06 (rotasi dan pencabutan token saat logout) tanpa tabel
-> tambahan.
+> tambahan. `session_version` dinaikkan pada login, refresh, logout, ganti
+> password, dan penonaktifan akun, lalu dibandingkan dengan klaim `ver` pada
+> access token. Dengan begitu access token dari sesi lama langsung ditolak
+> walaupun masa 15 menitnya belum habis (SEC-07).
 
 ### 2.2 `jadwal_ronda`
 

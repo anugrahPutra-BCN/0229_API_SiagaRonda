@@ -1,6 +1,6 @@
 {
   "info": {
-    "_postman_id": "c0f8eb72-c455-4401-a024-15ad8de7031e",
+    "_postman_id": "4d8a388f-d2f9-4892-9fca-3547ce485933",
     "name": "SiagaRonda API",
     "description": "Koleksi pengujian end-to-end API SiagaRonda (60+ skenario SRS).\n\nPrasyarat: MySQL aktif, jalankan `npm run db:setup` (seed ulang), lalu `npm start`.\nImpor juga environment `SiagaRonda.postman_environment.json`, lalu jalankan folder 01 s.d. 09 secara berurutan.\nDi Postman gunakan Collection Runner; token dan ID akan terisi otomatis.\nDi Thunder Client, impor kedua berkas JSON ini (mendukung format Postman).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -273,7 +273,9 @@
                   "  pm.expect(pm.response.code).to.eql(200);",
                   "});",
                   "var b = pm.response.json();",
+                  "pm.environment.set(\"tokenWarga3Lama\", pm.environment.get(\"tokenWarga3\"));",
                   "pm.environment.set(\"refreshWarga3Lama\", pm.environment.get(\"refreshWarga3\"));",
+                  "pm.environment.set(\"tokenWarga3\", b.data.accessToken);",
                   "pm.environment.set(\"refreshWarga3\", b.data.refreshToken);",
                   "pm.test(\"Access token baru tersedia\", function () { pm.expect(!!b.data.accessToken).to.be.true; });"
                 ]
@@ -309,7 +311,7 @@
                 }
               }
             },
-            "description": "FR-AUTH-05. Refresh token lama dicabut dan diganti token baru."
+            "description": "FR-AUTH-05. Refresh token lama dicabut, access token lama ikut tidak berlaku."
           }
         },
         {
@@ -357,6 +359,44 @@
               }
             },
             "description": "Membuktikan rotasi refresh token berjalan."
+          }
+        },
+        {
+          "name": "08. Access Token Lama Ditolak Setelah Refresh (harap 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenWarga3Lama}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Sesi lama langsung dicabut, bukan menunggu access token kedaluwarsa."
           }
         }
       ]
@@ -3101,6 +3141,44 @@
                 }
               }
             }
+          }
+        },
+        {
+          "name": "04. Access Token Setelah Logout Ditolak (harap 401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 401\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(401);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tokenWarga3}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Logout langsung mengakhiri sesi, access token lama tidak dapat dipakai."
           }
         }
       ]

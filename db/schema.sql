@@ -50,6 +50,9 @@ CREATE TABLE users (
   deleted_at               DATETIME        NULL,
   refresh_token_hash       CHAR(64)        NULL,
   refresh_token_expires_at DATETIME        NULL,
+  -- Dinaikkan setiap login/refresh/logout agar access token lama
+  -- langsung tidak berlaku (bukan hanya menunggu kedaluwarsa).
+  session_version          INT UNSIGNED    NOT NULL DEFAULT 0,
   created_at               DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at               DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

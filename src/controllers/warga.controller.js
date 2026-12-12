@@ -187,7 +187,9 @@ const update = asyncHandler(async (req, res) => {
     if (passwordChanged) {
       await connection.execute(
         `UPDATE users
-            SET refresh_token_hash = NULL, refresh_token_expires_at = NULL
+            SET refresh_token_hash = NULL,
+                refresh_token_expires_at = NULL,
+                session_version = session_version + 1
           WHERE id = ?`,
         [id]
       );
@@ -255,7 +257,9 @@ const remove = asyncHandler(async (req, res) => {
 
     await connection.execute(
       `UPDATE users
-          SET refresh_token_hash = NULL, refresh_token_expires_at = NULL
+          SET refresh_token_hash = NULL,
+              refresh_token_expires_at = NULL,
+              session_version = session_version + 1
         WHERE id = ?`,
       [id]
     );
