@@ -1,0 +1,173 @@
+# Alur Access Token & Refresh Token — SiagaRonda
+
+Dokumen ini menjelaskan cara aplikasi Android menjaga sesi login agar pengguna
+**tidak perlu login ulang setiap 15 menit**.
+
+## 1. Angka yang dipakai
+
+| Token | Masa berlaku | Disimpan di | Fungsi |
+|---|---|---|---|
+| Access token | 15 menit (FR-AUTH-12) | memori + DataStore | header `Authorization: Bearer ...` |
+| Refresh token | 7 hari, **diperbarui setiap refresh** | DataStore | menukar access token baru |
+
+Refresh token memakai masa berlaku bergulir (*sliding*): setiap kali dipakai,
+server menerbitkan refresh token baru yang berlaku 7 hari lagi. Selama
+pengguna membuka aplikasi minimal sekali dalam 7 hari, sesi tidak pernah habis.
+
+## 2. Alur normal
+
+```mermaid
+sequenceDiagram
+    participant U as Pengguna
+    participant A as Aplikasi Android
+    participant S as API SiagaRonda
+
+    U->>A: buka aplikasi
+    A->>A: baca accessToken + expiresAt dari DataStore
+    alt access token masih berlaku (> 1 menit)
+        A->>S: GET /api/jadwal/saya (Bearer accessToken)
+        S-->>A: 200 data
+    else hampir/sudah kedaluwarsa
+        A->>S: POST /api/auth/refresh { refreshToken }
+        S-->>A: 200 accessToken baru + refreshToken baru
+        A->>A: simpan kedua token baru
+        A->>S: ulangi request dengan accessToken baru
+        S-->>A: 200 data
+    end
+    A-->>U: halaman tampil tanpa diminta login
+```
+
+## 3. Aturan wajib di sisi aplikasi
+
+1. **Refresh proaktif.** Sebelum mengirim request, jika sisa umur access token
+   kurang dari ±60 detik, panggil `POST /api/auth/refresh` lebih dulu.
+2. **Refresh reaktif.** Bila tetap menerima `401` dengan pesan sesi berakhir,
+   refresh sekali lalu ulangi request tersebut **satu kali saja**.
+3. **Single-flight.** Hanya boleh ada **satu** proses refresh berjalan. Request
+   lain menunggu hasilnya (mutex), lalu memakai token baru. Ini penting karena
+   server merotasi refresh token: dua refresh bersamaan membuat yang kedua
+   `401`.
+4. **Ganti token secara atomik.** Setelah refresh sukses, simpan `accessToken`,
+   `refreshToken`, dan `expiresAt` sekaligus. Jangan pernah memakai access token
+   lama setelah itu — server sudah menolaknya lewat `session_version`.
+5. **Gagal refresh = login ulang.** Bila refresh dibalas `401` (kedaluwarsa,
+   sudah di-logout, sandi diganti, akun dinonaktifkan), hapus token dari
+   DataStore lalu arahkan ke halaman Login.
+6. **Jangan tampilkan token** di UI maupun log (SEC-08).
+
+## 4. Kapan pengguna memang harus login ulang
+
+- Tidak membuka aplikasi lebih dari 7 hari.
+- Menekan tombol **Logout** (refresh token dicabut di server).
+- Kata sandi diubah oleh Ketua RT.
+- Akun dinonaktifkan/dihapus.
+- Login di perangkat lain (satu akun satu sesi aktif).
+
+## 5. Contoh implementasi Kotlin (OkHttp)
+
+`TokenStore` membungkus DataStore:
+
+```kotlin
+class TokenStore(private val context: Context) {
+    // key: access_token, refresh_token, access_expires_at (epoch millis)
+}
+```
+
+`Authenticator` menangani `401` dengan single-flight:
+
+```kotlin
+class TokenAuthenticator(
+    private val store: TokenStore,
+    private val refreshApi: AuthApi,      // Retrofit TANPA authenticator ini
+    private val onSessionExpired: () -> Unit,
+) : Authenticator {
+
+    private val mutex = Mutex()
+
+    override fun authenticate(route: Route?, response: Response): Request? {
+        val sent = response.request.header("Authorization")?.removePrefix("Bearer ")
+            ?: return null
+        if (responseCount(response) >= 2) return null   // sudah dicoba sekali
+
+        return runBlocking {
+            mutex.withLock {
+                val current = store.accessToken()
+                // Request lain sudah memperbarui token: cukup pakai token baru.
+                if (current != null && current != sent) {
+                    return@withLock response.request.newBuilder()
+                        .header("Authorization", "Bearer $current")
+                        .build()
+                }
+
+                val refresh = store.refreshToken() ?: return@withLock null
+                val body = runCatching { refreshApi.refresh(RefreshRequest(refresh)) }
+                    .getOrNull()
+                    ?.takeIf { it.isSuccessful }
+                    ?.body()
+                    ?.data
+
+                if (body == null) {
+                    store.clear()
+                    onSessionExpired()
+                    return@withLock null
+                }
+
+                store.save(body.accessToken, body.refreshToken, body.expiresIn)
+                response.request.newBuilder()
+                    .header("Authorization", "Bearer ${body.accessToken}")
+                    .build()
+            }
+        }
+    }
+
+    private fun responseCount(response: Response): Int {
+        var count = 1
+        var prior = response.priorResponse
+        while (prior != null) {
+            count++
+            prior = prior.priorResponse
+        }
+        return count
+    }
+}
+```
+
+Catatan:
+
+- `refreshApi` harus memakai `OkHttpClient` **tanpa** `TokenAuthenticator` ini,
+  agar tidak terjadi rekursi saat memanggil `/api/auth/refresh`.
+- `runBlocking` aman di sini karena `Authenticator` berjalan di thread jaringan,
+  bukan main thread.
+- Interceptor proaktif cukup memeriksa `expiresAt` dan memanggil fungsi refresh
+  yang sama di bawah mutex.
+
+## 6. Kontrak backend yang dipakai
+
+```http
+POST /api/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "eyJ..." }
+```
+
+Response `200` sama seperti login:
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "tokenType": "Bearer",
+    "accessToken": "eyJ...",
+    "refreshToken": "eyJ...",
+    "expiresIn": 900,
+    "refreshExpiresIn": 604800,
+    "user": { "id": 2, "nama": "Budi Santoso", "role": "warga" }
+  }
+}
+```
+
+Refresh token lama langsung `401`, dan access token lama juga langsung `401`
+karena `users.session_version` dinaikkan.
+
+Untuk pengujian manual di Thunder Client/Postman, urutan ini sudah ada di
+folder **01. Auth** koleksi `tests/SiagaRonda.postman_collection.json`.
