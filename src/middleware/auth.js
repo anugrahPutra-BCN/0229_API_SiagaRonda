@@ -31,7 +31,7 @@ async function authenticate(req, res, next) {
       status: 'error',
       code: expired ? 'ACCESS_TOKEN_EXPIRED' : 'ACCESS_TOKEN_INVALID',
       message: expired
-        ? 'Token akses sudah kedaluwarsa. Panggil /api/auth/refresh untuk memperbarui.'
+        ? 'Token akses sudah kedaluwarsa. Kirim refreshToken ke /api/auth/refresh; bila tidak tersimpan, login ulang.'
         : 'Token akses tidak valid.',
     });
   }

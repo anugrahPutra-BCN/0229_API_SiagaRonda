@@ -44,6 +44,12 @@ agar klien tidak perlu mencocokkan teks pesan:
 Hanya `ACCESS_TOKEN_EXPIRED` yang boleh memicu refresh otomatis. Kode lainnya
 berarti refresh token juga tidak akan berhasil, jadi pengguna harus login ulang.
 
+Refresh token hanya dikirim sekali pada respons login/refresh. Server menyimpan
+hash-nya, bukan teks asli, sehingga **tidak bisa dilihat atau diminta ulang**.
+Bila klien tidak menyimpannya dan access token sudah kedaluwarsa, satu-satunya
+jalan adalah login ulang. Aplikasi Android menyimpannya di DataStore, jadi hal
+ini tidak terjadi pada pengguna.
+
 ---
 
 ## 1. Auth

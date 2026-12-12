@@ -105,6 +105,7 @@ const authItems = [
     script: [
       'var b = pm.response.json();',
       'pm.environment.set("tokenKetua", b.data.accessToken);',
+      'pm.environment.set("refreshKetua", b.data.refreshToken);',
       'pm.test("Role ketua_rt", function () { pm.expect(b.data.user.role).to.eql("ketua_rt"); });',
       '// Siapkan tanggal uji relatif terhadap hari ini agar tidak pernah lampau.',
       'var d = new Date();',
@@ -135,6 +136,7 @@ const authItems = [
     script: [
       'var b = pm.response.json();',
       'pm.environment.set("tokenWarga1", b.data.accessToken);',
+      'pm.environment.set("refreshWarga1", b.data.refreshToken);',
       'pm.test("Role warga", function () { pm.expect(b.data.user.role).to.eql("warga"); });',
     ],
   }),
@@ -147,6 +149,7 @@ const authItems = [
     script: [
       'var b = pm.response.json();',
       'pm.environment.set("tokenWarga2", b.data.accessToken);',
+      'pm.environment.set("refreshWarga2", b.data.refreshToken);',
     ],
   }),
   postmanItem({
@@ -203,6 +206,48 @@ const authItems = [
     token: 'w3lama',
     expect: 401,
     desc: 'Sesi lama langsung dicabut, bukan menunggu access token kedaluwarsa.',
+  }),
+  postmanItem({
+    name: '09. Refresh Cepat Ketua RT (harap 200)',
+    method: 'POST',
+    path: '/api/auth/refresh',
+    json: { refreshToken: '{{refreshKetua}}' },
+    expect: 200,
+    script: [
+      'var b = pm.response.json();',
+      'pm.environment.set("tokenKetua", b.data.accessToken);',
+      'pm.environment.set("refreshKetua", b.data.refreshToken);',
+      'pm.test("Access token ketua diperbarui", function () { pm.expect(!!b.data.accessToken).to.be.true; });',
+    ],
+    desc: 'Dipakai saat access token Ketua RT kedaluwarsa: tidak perlu login ulang.',
+  }),
+  postmanItem({
+    name: '10. Refresh Cepat Warga 01 (harap 200)',
+    method: 'POST',
+    path: '/api/auth/refresh',
+    json: { refreshToken: '{{refreshWarga1}}' },
+    expect: 200,
+    script: [
+      'var b = pm.response.json();',
+      'pm.environment.set("tokenWarga1", b.data.accessToken);',
+      'pm.environment.set("refreshWarga1", b.data.refreshToken);',
+      'pm.test("Access token warga01 diperbarui", function () { pm.expect(!!b.data.accessToken).to.be.true; });',
+    ],
+    desc: 'Dipakai saat access token warga01 kedaluwarsa: tidak perlu login ulang.',
+  }),
+  postmanItem({
+    name: '11. Refresh Cepat Warga 02 (harap 200)',
+    method: 'POST',
+    path: '/api/auth/refresh',
+    json: { refreshToken: '{{refreshWarga2}}' },
+    expect: 200,
+    script: [
+      'var b = pm.response.json();',
+      'pm.environment.set("tokenWarga2", b.data.accessToken);',
+      'pm.environment.set("refreshWarga2", b.data.refreshToken);',
+      'pm.test("Access token warga02 diperbarui", function () { pm.expect(!!b.data.accessToken).to.be.true; });',
+    ],
+    desc: 'Dipakai saat access token warga02 kedaluwarsa: tidak perlu login ulang.',
   }),
 ];
 
@@ -1023,6 +1068,9 @@ const environment = {
     { key: 'tokenWarga2', value: '', type: 'default', enabled: true },
     { key: 'tokenWarga3', value: '', type: 'default', enabled: true },
     { key: 'tokenWarga3Lama', value: '', type: 'default', enabled: true },
+    { key: 'refreshKetua', value: '', type: 'default', enabled: true },
+    { key: 'refreshWarga1', value: '', type: 'default', enabled: true },
+    { key: 'refreshWarga2', value: '', type: 'default', enabled: true },
     { key: 'refreshWarga3', value: '', type: 'default', enabled: true },
     { key: 'refreshWarga3Lama', value: '', type: 'default', enabled: true },
     { key: 'idWarga1', value: '2', type: 'default', enabled: true },

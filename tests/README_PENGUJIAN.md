@@ -4,7 +4,7 @@ Folder ini menyediakan dua bentuk data uji:
 
 | Berkas | Isi |
 |---|---|
-| `SiagaRonda.postman_collection.json` | **69 request** siap klik, terbagi 9 folder, sudah otomatis menyimpan token dan ID |
+| `SiagaRonda.postman_collection.json` | **72 request** siap klik, terbagi 9 folder, sudah otomatis menyimpan token dan ID |
 | `SiagaRonda.postman_environment.json` | Variabel lingkungan (`baseUrl`, token, ID, tanggal uji) |
 | `endpoint-data.json` | **Data JSON seluruh 40 endpoint** (method, path, akses, query, body, status sukses) |
 | `build-collection.js` | Generator koleksi + environment (jalankan `node tests/build-collection.js` bila kontrak berubah) |
@@ -65,6 +65,7 @@ Anda, jalankan per folder sesuai urutan.
 Saat request **01. Login Ketua RT** dijalankan, skrip akan mengisi:
 
 - `tokenKetua`, `tokenWarga1`, `tokenWarga2`, `tokenWarga3`, `tokenWarga3Lama`
+- `refreshKetua`, `refreshWarga1`, `refreshWarga2`, `refreshWarga3`
 - `tanggalUji` = hari ini + 3 hari, `periodeUji`, `tanggalGanti`
 - `usernameWargaUji` dan `usernamePengganti` yang unik
 
@@ -74,13 +75,19 @@ Request berikutnya mengisi `idWarga1`–`idWarga4`, `idWargaUji`, `idJadwal`,
 
 Karena itu **jangan melompati folder 01**; tanpa login, token masih kosong.
 
+Setiap akun punya request refresh cepat di folder 01: **06** untuk `warga03`,
+**09** Ketua RT, **10** `warga01`, dan **11** `warga02`. Saat muncul
+`ACCESS_TOKEN_EXPIRED` (access token lewat 15 menit), jalankan request refresh
+untuk akun tersebut — tidak perlu login ulang. Refresh token berlaku 7 hari dan
+otomatis diperbarui setiap kali dipakai.
+
 ---
 
 ## 5. Cakupan folder
 
 | Folder | Request | Fokus |
 |---|---|---|
-| 01. Auth | 8 | Login 4 akun, profil, rotasi refresh token, refresh & access token lama ditolak |
+| 01. Auth | 11 | Login 4 akun, profil, rotasi & refresh cepat per akun, token lama ditolak |
 | 02. Warga | 7 | CRUD, pencarian, guard role, validasi username/password |
 | 03. Jadwal Ronda | 8 | CRUD, anti-bentrok, tanggal lampau, akses peserta |
 | 04. Kehadiran | 7 | Catat, duplikat, non-peserta, riwayat, guard role |
@@ -131,7 +138,7 @@ kedaluwarsa, jalankan ulang folder **01. Auth** — cukup beberapa detik.
 | Gejala | Penyebab / solusi |
 |---|---|
 | `401` di hampir semua request | Folder 01 belum dijalankan atau environment belum dipilih |
-| `401` `{"code":"ACCESS_TOKEN_EXPIRED"}` | Access token lebih dari 15 menit; jalankan ulang folder **01. Auth** |
+| `401` `{"code":"ACCESS_TOKEN_EXPIRED"}` | Access token lebih dari 15 menit; jalankan refresh cepat akun terkait (folder 01 nomor 06/09/10/11) |
 | `401` `{"code":"SESSION_REVOKED"}` | Memakai token lama setelah refresh/logout; pakai token yang baru |
 | `401` saat uji "Refresh Token Lama Ditolak" | **Itu yang diharapkan** (harap `401`) |
 | `409` saat tambah warga | Database belum di-reset; jalankan `npm run db:setup` |

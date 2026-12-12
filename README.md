@@ -27,7 +27,7 @@ kehadiran, tukar giliran, catatan kejadian, serta rekap dan ekspor CSV.
 | [`docs/ALUR_TOKEN.md`](docs/ALUR_TOKEN.md) | Alur refresh token otomatis di aplikasi (anti-login ulang) |
 | [`docs/PEMETAAN_FR.md`](docs/PEMETAAN_FR.md) | Pemetaan setiap FR SRS ke implementasi |
 | [`tests/README_PENGUJIAN.md`](tests/README_PENGUJIAN.md) | Panduan impor & menjalankan koleksi Thunder Client/Postman |
-| [`tests/SiagaRonda.postman_collection.json`](tests/SiagaRonda.postman_collection.json) | Koleksi 69 request siap impor (Postman v2.1, kompatibel Thunder Client) |
+| [`tests/SiagaRonda.postman_collection.json`](tests/SiagaRonda.postman_collection.json) | Koleksi 72 request siap impor (Postman v2.1, kompatibel Thunder Client) |
 | [`tests/SiagaRonda.postman_environment.json`](tests/SiagaRonda.postman_environment.json) | Environment `baseUrl`, token, ID, dan tanggal uji |
 | [`tests/endpoint-data.json`](tests/endpoint-data.json) | Data JSON seluruh 40 endpoint (method, path, akses, body) |
 | [`tests/e2e.ps1`](tests/e2e.ps1) | Skrip uji end-to-end 66 skenario |

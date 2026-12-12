@@ -180,9 +180,17 @@ Postman mengirim request apa adanya, jadi setelah 15 menit token pasti ditolak.
 
 Yang dilakukan saat menguji:
 
-1. Jalankan ulang folder **01. Auth** (klik kanan → **Run Folder**), atau
-2. Untuk akun `warga03`, cukup kirim
-   `POST /api/auth/refresh` dengan body `{ "refreshToken": "{{refreshWarga3}}" }`.
+1. Jalankan refresh cepat untuk akun terkait di folder **01. Auth**:
+   nomor **09** (Ketua RT), **10** (`warga01`), **11** (`warga02`), atau
+   **06** (`warga03`). Request ini hanya mengirim refresh token, tanpa password.
+2. Bila ingin dari awal, jalankan ulang folder **01. Auth** (klik kanan →
+   **Run Folder**) — 11 request, selesai dalam hitungan detik.
+
+Refresh token disimpan otomatis oleh skrip login ke environment
+(`refreshKetua`, `refreshWarga1`, `refreshWarga2`, `refreshWarga3`), jadi tidak
+perlu mencatatnya manual. Jika environment dihapus atau refresh token sudah
+kedaluwarsa (7 hari), login ulang adalah satu-satunya cara: server hanya
+menyimpan hash-nya sehingga token asli tidak bisa ditampilkan lagi.
 
 Bedakan penyebabnya lewat `code` pada response `401`:
 

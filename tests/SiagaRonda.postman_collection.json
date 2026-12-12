@@ -1,6 +1,6 @@
 {
   "info": {
-    "_postman_id": "4d8a388f-d2f9-4892-9fca-3547ce485933",
+    "_postman_id": "e845d0fa-6926-46ca-9c0f-21a922795fc4",
     "name": "SiagaRonda API",
     "description": "Koleksi pengujian end-to-end API SiagaRonda (60+ skenario SRS).\n\nPrasyarat: MySQL aktif, jalankan `npm run db:setup` (seed ulang), lalu `npm start`.\nImpor juga environment `SiagaRonda.postman_environment.json`, lalu jalankan folder 01 s.d. 09 secara berurutan.\nDi Postman gunakan Collection Runner; token dan ID akan terisi otomatis.\nDi Thunder Client, impor kedua berkas JSON ini (mendukung format Postman).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -22,6 +22,7 @@
                   "});",
                   "var b = pm.response.json();",
                   "pm.environment.set(\"tokenKetua\", b.data.accessToken);",
+                  "pm.environment.set(\"refreshKetua\", b.data.refreshToken);",
                   "pm.test(\"Role ketua_rt\", function () { pm.expect(b.data.user.role).to.eql(\"ketua_rt\"); });",
                   "// Siapkan tanggal uji relatif terhadap hari ini agar tidak pernah lampau.",
                   "var d = new Date();",
@@ -89,6 +90,7 @@
                   "});",
                   "var b = pm.response.json();",
                   "pm.environment.set(\"tokenWarga1\", b.data.accessToken);",
+                  "pm.environment.set(\"refreshWarga1\", b.data.refreshToken);",
                   "pm.test(\"Role warga\", function () { pm.expect(b.data.user.role).to.eql(\"warga\"); });"
                 ]
               }
@@ -137,7 +139,8 @@
                   "  pm.expect(pm.response.code).to.eql(200);",
                   "});",
                   "var b = pm.response.json();",
-                  "pm.environment.set(\"tokenWarga2\", b.data.accessToken);"
+                  "pm.environment.set(\"tokenWarga2\", b.data.accessToken);",
+                  "pm.environment.set(\"refreshWarga2\", b.data.refreshToken);"
                 ]
               }
             }
@@ -397,6 +400,159 @@
               ]
             },
             "description": "Sesi lama langsung dicabut, bukan menunggu access token kedaluwarsa."
+          }
+        },
+        {
+          "name": "09. Refresh Cepat Ketua RT (harap 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "var b = pm.response.json();",
+                  "pm.environment.set(\"tokenKetua\", b.data.accessToken);",
+                  "pm.environment.set(\"refreshKetua\", b.data.refreshToken);",
+                  "pm.test(\"Access token ketua diperbarui\", function () { pm.expect(!!b.data.accessToken).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "refresh"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshKetua}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Dipakai saat access token Ketua RT kedaluwarsa: tidak perlu login ulang."
+          }
+        },
+        {
+          "name": "10. Refresh Cepat Warga 01 (harap 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "var b = pm.response.json();",
+                  "pm.environment.set(\"tokenWarga1\", b.data.accessToken);",
+                  "pm.environment.set(\"refreshWarga1\", b.data.refreshToken);",
+                  "pm.test(\"Access token warga01 diperbarui\", function () { pm.expect(!!b.data.accessToken).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "refresh"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshWarga1}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Dipakai saat access token warga01 kedaluwarsa: tidak perlu login ulang."
+          }
+        },
+        {
+          "name": "11. Refresh Cepat Warga 02 (harap 200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "var b = pm.response.json();",
+                  "pm.environment.set(\"tokenWarga2\", b.data.accessToken);",
+                  "pm.environment.set(\"refreshWarga2\", b.data.refreshToken);",
+                  "pm.test(\"Access token warga02 diperbarui\", function () { pm.expect(!!b.data.accessToken).to.be.true; });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "refresh"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshWarga2}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Dipakai saat access token warga02 kedaluwarsa: tidak perlu login ulang."
           }
         }
       ]
