@@ -25,6 +25,7 @@ kehadiran, tukar giliran, catatan kejadian, serta rekap dan ekspor CSV.
 | [`docs/ERD.md`](docs/ERD.md) | ERD, data dictionary, dan aturan integritas |
 | [`docs/API.md`](docs/API.md) | Kontrak request/response untuk aplikasi Android |
 | [`docs/ALUR_TOKEN.md`](docs/ALUR_TOKEN.md) | Alur refresh token otomatis di aplikasi (anti-login ulang) |
+| [`docs/ALUR_KETUA_RT.md`](docs/ALUR_KETUA_RT.md) | Alur kerja Ketua RT per modul, dipetakan ke FR SRS |
 | [`docs/PEMETAAN_FR.md`](docs/PEMETAAN_FR.md) | Pemetaan setiap FR SRS ke implementasi |
 | [`tests/README_PENGUJIAN.md`](tests/README_PENGUJIAN.md) | Panduan impor & menjalankan koleksi Thunder Client/Postman |
 | [`tests/SiagaRonda.postman_collection.json`](tests/SiagaRonda.postman_collection.json) | Koleksi 72 request siap impor (Postman v2.1, kompatibel Thunder Client) |
