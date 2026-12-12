@@ -25,6 +25,10 @@ kehadiran, tukar giliran, catatan kejadian, serta rekap dan ekspor CSV.
 | [`docs/ERD.md`](docs/ERD.md) | ERD, data dictionary, dan aturan integritas |
 | [`docs/API.md`](docs/API.md) | Kontrak request/response untuk aplikasi Android |
 | [`docs/PEMETAAN_FR.md`](docs/PEMETAAN_FR.md) | Pemetaan setiap FR SRS ke implementasi |
+| [`tests/README_PENGUJIAN.md`](tests/README_PENGUJIAN.md) | Panduan impor & menjalankan koleksi Thunder Client/Postman |
+| [`tests/SiagaRonda.postman_collection.json`](tests/SiagaRonda.postman_collection.json) | Koleksi 67 request siap impor (Postman v2.1, kompatibel Thunder Client) |
+| [`tests/SiagaRonda.postman_environment.json`](tests/SiagaRonda.postman_environment.json) | Environment `baseUrl`, token, ID, dan tanggal uji |
+| [`tests/endpoint-data.json`](tests/endpoint-data.json) | Data JSON seluruh 40 endpoint (method, path, akses, body) |
 | [`tests/e2e.ps1`](tests/e2e.ps1) | Skrip uji end-to-end 61 skenario |
 
 ## Status Fitur
@@ -238,6 +242,18 @@ Pengujian end-to-end manual mencakup **61 skenario** pada seluruh grup endpoint:
 login, rotasi refresh token, guard role, CRUDS warga/jadwal/kehadiran, bentrok
 jadwal, alur persetujuan tukar giliran, hak milik catatan, rekap, ekspor CSV,
 cascade delete, dan logout. Hasil terakhir: **61 lulus**.
+
+Dua cara menjalankan:
+
+1. **Thunder Client / Postman** — impor
+   [`tests/SiagaRonda.postman_collection.json`](tests/SiagaRonda.postman_collection.json)
+   dan [`tests/SiagaRonda.postman_environment.json`](tests/SiagaRonda.postman_environment.json),
+   lalu jalankan folder 01–09 berurutan. Panduan lengkap:
+   [`tests/README_PENGUJIAN.md`](tests/README_PENGUJIAN.md).
+2. **PowerShell** — `npm run test:e2e` (server dijalankan otomatis).
+
+Daftar seluruh 40 endpoint beserta contoh body JSON ada di
+[`tests/endpoint-data.json`](tests/endpoint-data.json).
 
 ## Konvensi Commit
 

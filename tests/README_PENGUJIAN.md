@@ -1,0 +1,124 @@
+# Panduan Pengujian API — Thunder Client / Postman
+
+Folder ini menyediakan dua bentuk data uji:
+
+| Berkas | Isi |
+|---|---|
+| `SiagaRonda.postman_collection.json` | **67 request** siap klik, terbagi 9 folder, sudah otomatis menyimpan token dan ID |
+| `SiagaRonda.postman_environment.json` | Variabel lingkungan (`baseUrl`, token, ID, tanggal uji) |
+| `endpoint-data.json` | **Data JSON seluruh 40 endpoint** (method, path, akses, query, body, status sukses) |
+| `e2e.ps1` | Skrip uji otomatis 61 skenario (pembanding) |
+
+Koleksi memakai format **Postman Collection v2.1**, sehingga dapat diimpor ke
+**Postman** maupun **Thunder Client**. Saat diimpor ke Thunder Client, skrip
+`pm.*` otomatis diterjemahkan menjadi `tc.*` oleh ekstensi.
+
+---
+
+## 1. Persiapan
+
+1. Aktifkan MySQL.
+2. Dari folder `api`, reset database dan isi seed:
+
+   ```bash
+   npm run db:setup
+   ```
+
+3. Jalankan server:
+
+   ```bash
+   npm start
+   ```
+
+4. Pastikan `http://localhost:3000/health` membalas `200`.
+
+> `npm run db:setup` mengosongkan lalu membuat ulang kelima tabel. Jalankan
+> sebelum setiap putaran pengujian agar hitungan data uji tetap tepat.
+
+---
+
+## 2. Impor di Thunder Client
+
+1. Buka panel **Thunder Client** di VS Code.
+2. Tab **Env** → **Import** → pilih `SiagaRonda.postman_environment.json`.
+3. Tab **Collections** → menu `...` → **Import** → pilih
+   `SiagaRonda.postman_collection.json`.
+4. Pilih environment **SiagaRonda Lokal**.
+5. Jalankan folder **01. Auth** lebih dulu (klik kanan → **Run Folder**),
+   lalu folder **02** sampai **09** berurutan.
+
+Thunder Client juga menyediakan **Run Collection** untuk menjalankan seluruh
+folder sekaligus. Jika tombol tersebut tidak tersedia pada versi ekstensi
+Anda, jalankan per folder sesuai urutan.
+
+## 3. Impor di Postman
+
+1. **Import** → pilih kedua berkas JSON.
+2. Pilih environment **SiagaRonda Lokal** di kanan atas.
+3. Buka koleksi → **Run** (Collection Runner) → **Run SiagaRonda API**.
+
+---
+
+## 4. Variabel yang terisi otomatis
+
+Saat request **01. Login Ketua RT** dijalankan, skrip akan mengisi:
+
+- `tokenKetua`, `tokenWarga1`, `tokenWarga2`, `tokenWarga3`
+- `tanggalUji` = hari ini + 3 hari, `periodeUji`, `tanggalGanti`
+- `usernameWargaUji` dan `usernamePengganti` yang unik
+
+Request berikutnya mengisi `idWarga1`–`idWarga4`, `idWargaUji`, `idJadwal`,
+`idKehadiran` (bila ada), `idTukar`, `idTukarBatal`, `idCatatan`, `idPengganti`,
+`idJadwalPengganti`, dan `idTukarPengganti`.
+
+Karena itu **jangan melompati folder 01**; tanpa login, token masih kosong.
+
+---
+
+## 5. Cakupan folder
+
+| Folder | Request | Fokus |
+|---|---|---|
+| 01. Auth | 7 | Login 4 akun, profil, rotasi refresh token, token lama ditolak |
+| 02. Warga | 7 | CRUD, pencarian, guard role, validasi username/password |
+| 03. Jadwal Ronda | 8 | CRUD, anti-bentrok, tanggal lampau, akses peserta |
+| 04. Kehadiran | 7 | Catat, duplikat, non-peserta, riwayat, guard role |
+| 05. Tukar Giliran | 12 | Kandidat, ajukan, ubah, setujui, peserta & kehadiran berpindah, batal |
+| 06. Catatan Kejadian | 6 | Buat, hak milik, pencarian, path traversal foto |
+| 07. Rekap & Ekspor | 5 | Ringkasan, detail, guard role, CSV, periode kosong |
+| 08. Aturan Hapus | 12 | Soft/hard delete, auto-tolak tukar, cascade, guard jadwal |
+| 09. Lain-lain | 3 | 404, logout, refresh setelah logout |
+
+Setiap request punya test `HTTP <kode>` dan sebagian mengecek isi respons
+(role, jumlah peserta, status, isi CSV, dan sebagainya). Hasil yang diharapkan:
+**semua test hijau** dan tidak ada request berstatus tak terduga.
+
+---
+
+## 6. Data JSON seluruh endpoint
+
+`endpoint-data.json` memuat 40 endpoint lengkap:
+
+- Health: `GET /health`, `GET /health/db`
+- Auth: login, refresh, logout, me
+- Warga: list, create, detail, update, delete
+- Jadwal: list, saya, detail, create, update, delete
+- Kehadiran: saya, per jadwal, list, detail, create, update, delete
+- Tukar: list, kandidat, detail, create, update, delete, setujui, tolak
+- Catatan: list, detail, create, update, delete
+- Rekap: ringkasan, detail, ekspor CSV
+
+Berkas ini bisa dipakai sebagai contekan saat mengisi body di Thunder Client
+atau sebagai bahan dokumentasi laporan.
+
+---
+
+## 7. Hal yang sering gagal
+
+| Gejala | Penyebab / solusi |
+|---|---|
+| `401` di hampir semua request | Folder 01 belum dijalankan atau environment belum dipilih |
+| `409` saat tambah warga | Database belum di-reset; jalankan `npm run db:setup` |
+| `400` tanggal jadwal | `tanggalUji` tidak terisi; jalankan ulang request 01 |
+| Data rekap tidak sesuai | Ada data sisa dari pengujian sebelumnya; reset database |
+| CSV tidak bisa dibuka | Respons CSV disimpan manual dari tab Body, bukan file fisik |
