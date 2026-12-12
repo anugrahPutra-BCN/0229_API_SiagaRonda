@@ -171,3 +171,28 @@ karena `users.session_version` dinaikkan.
 
 Untuk pengujian manual di Thunder Client/Postman, urutan ini sudah ada di
 folder **01. Auth** koleksi `tests/SiagaRonda.postman_collection.json`.
+
+## 7. Kalau di Thunder Client muncul "Token akses sudah kedaluwarsa"
+
+Pesan itu **bukan bug**. Server hanya menerbitkan token saat diminta; yang
+menyegarkan otomatis adalah kode aplikasi, bukan alat uji. Thunder Client dan
+Postman mengirim request apa adanya, jadi setelah 15 menit token pasti ditolak.
+
+Yang dilakukan saat menguji:
+
+1. Jalankan ulang folder **01. Auth** (klik kanan → **Run Folder**), atau
+2. Untuk akun `warga03`, cukup kirim
+   `POST /api/auth/refresh` dengan body `{ "refreshToken": "{{refreshWarga3}}" }`.
+
+Bedakan penyebabnya lewat `code` pada response `401`:
+
+| `code` | Arti | Tindakan |
+|---|---|---|
+| `ACCESS_TOKEN_EXPIRED` | Umur token lewat 15 menit | Refresh, lalu ulangi request |
+| `SESSION_REVOKED` | Sesi sudah di-refresh/di-logout | Login ulang / jalankan folder 01 |
+| `ACCESS_TOKEN_INVALID` | Token rusak atau salah secret | Login ulang |
+| `ACCOUNT_INACTIVE` | Akun dinonaktifkan | Hubungi Ketua RT |
+
+Di aplikasi Android, ketiga kode selain `ACCESS_TOKEN_EXPIRED` langsung
+mengakhiri sesi dan membuka halaman Login; `ACCESS_TOKEN_EXPIRED` ditangani
+diam-diam oleh `TokenAuthenticator` sehingga pengguna tidak melihat apa pun.

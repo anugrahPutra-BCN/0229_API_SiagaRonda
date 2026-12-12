@@ -122,9 +122,18 @@ atau sebagai bahan dokumentasi laporan.
 
 ## 7. Hal yang sering gagal
 
+Pesan `401` berikut **normal** dan bukan bug: access token memang hanya berlaku
+15 menit (FR-AUTH-12). Alat uji seperti Thunder Client/Postman tidak punya kode
+yang menyegarkan token otomatis, berbeda dengan aplikasi Android nanti
+(lihat [`../docs/ALUR_TOKEN.md`](../docs/ALUR_TOKEN.md)). Jadi setiap kali token
+kedaluwarsa, jalankan ulang folder **01. Auth** — cukup beberapa detik.
+
 | Gejala | Penyebab / solusi |
 |---|---|
 | `401` di hampir semua request | Folder 01 belum dijalankan atau environment belum dipilih |
+| `401` `{"code":"ACCESS_TOKEN_EXPIRED"}` | Access token lebih dari 15 menit; jalankan ulang folder **01. Auth** |
+| `401` `{"code":"SESSION_REVOKED"}` | Memakai token lama setelah refresh/logout; pakai token yang baru |
+| `401` saat uji "Refresh Token Lama Ditolak" | **Itu yang diharapkan** (harap `401`) |
 | `409` saat tambah warga | Database belum di-reset; jalankan `npm run db:setup` |
 | `400` tanggal jadwal | `tanggalUji` tidak terisi; jalankan ulang request 01 |
 | Data rekap tidak sesuai | Ada data sisa dari pengujian sebelumnya; reset database |

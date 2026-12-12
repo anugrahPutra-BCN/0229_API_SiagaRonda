@@ -17,6 +17,7 @@ async function authenticate(req, res, next) {
   if (scheme !== 'Bearer' || !token) {
     return res.status(401).json({
       status: 'error',
+      code: 'TOKEN_MISSING',
       message: 'Token akses tidak ditemukan.',
     });
   }
@@ -25,12 +26,13 @@ async function authenticate(req, res, next) {
   try {
     payload = verifyAccessToken(token);
   } catch (error) {
+    const expired = error.name === 'TokenExpiredError';
     return res.status(401).json({
       status: 'error',
-      message:
-        error.name === 'TokenExpiredError'
-          ? 'Token akses sudah kedaluwarsa.'
-          : 'Token akses tidak valid.',
+      code: expired ? 'ACCESS_TOKEN_EXPIRED' : 'ACCESS_TOKEN_INVALID',
+      message: expired
+        ? 'Token akses sudah kedaluwarsa. Panggil /api/auth/refresh untuk memperbarui.'
+        : 'Token akses tidak valid.',
     });
   }
 
@@ -45,6 +47,7 @@ async function authenticate(req, res, next) {
     if (!user || user.is_active !== 1 || user.deleted_at !== null) {
       return res.status(401).json({
         status: 'error',
+        code: 'ACCOUNT_INACTIVE',
         message: 'Akun tidak aktif.',
       });
     }
@@ -52,6 +55,7 @@ async function authenticate(req, res, next) {
     if (Number(payload.ver || 0) !== Number(user.session_version)) {
       return res.status(401).json({
         status: 'error',
+        code: 'SESSION_REVOKED',
         message: 'Sesi sudah berakhir. Silakan login kembali.',
       });
     }

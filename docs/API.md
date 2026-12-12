@@ -30,6 +30,20 @@ Gagal:
 Kode status yang dipakai: `200`, `201`, `400`, `401`, `403`, `404`, `409`,
 `413`, `500`, dan `503` (health check database).
 
+Khusus `401` dari middleware autentikasi, response menyertakan `code` yang stabil
+agar klien tidak perlu mencocokkan teks pesan:
+
+| `code` | Arti | Tindakan klien |
+|---|---|---|
+| `TOKEN_MISSING` | Header `Authorization` tidak ada | Kirim token; bila token kosong arahkan ke login |
+| `ACCESS_TOKEN_EXPIRED` | Access token sudah lewat 15 menit | Panggil `/api/auth/refresh`, lalu ulangi request |
+| `ACCESS_TOKEN_INVALID` | Tanda tangan/format token salah | Hapus token, arahkan ke login |
+| `SESSION_REVOKED` | Sesi sudah di-refresh, di-logout, atau diganti | Hapus token, arahkan ke login |
+| `ACCOUNT_INACTIVE` | Akun dinonaktifkan/dihapus | Hapus token, arahkan ke login |
+
+Hanya `ACCESS_TOKEN_EXPIRED` yang boleh memicu refresh otomatis. Kode lainnya
+berarti refresh token juga tidak akan berhasil, jadi pengguna harus login ulang.
+
 ---
 
 ## 1. Auth
