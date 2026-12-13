@@ -18,17 +18,20 @@ kehadiran, tukar giliran, catatan kejadian, serta rekap dan ekspor CSV.
 | Driver | `mysql2` |
 | Zona waktu | WIB (UTC+7) |
 
-## Dokumentasi
+## Database (SRS B.4.1)
 
-| Dokumen | Isi |
+Lima tabel MySQL 8, nama kolom persis kamus data SRS B.4.1 (skema: `db/schema.sql`):
+
+| Tabel | Kolom |
 |---|---|
-| [`docs/ERD.md`](docs/ERD.md) | ERD, data dictionary, dan aturan integritas |
-| [`docs/API.md`](docs/API.md) | Kontrak request/response, siklus token & refresh untuk aplikasi Android |
-| [`docs/PERTANYAAN_KONFIRMASI_ASDOS.md`](docs/PERTANYAAN_KONFIRMASI_ASDOS.md) | Daftar pertanyaan terbuka untuk asdos |
-| [`tests/README_PENGUJIAN.md`](tests/README_PENGUJIAN.md) | Panduan impor & menjalankan koleksi Thunder Client/Postman |
-| [`tests/SiagaRonda.postman_collection.json`](tests/SiagaRonda.postman_collection.json) | Koleksi 72 request siap impor (Postman v2.1, kompatibel Thunder Client) |
-| [`tests/SiagaRonda.postman_environment.json`](tests/SiagaRonda.postman_environment.json) | Environment `baseUrl`, token, ID, dan tanggal uji |
-| [`tests/e2e.ps1`](tests/e2e.ps1) | Skrip uji end-to-end 66 skenario |
+| `users` | `id_user` (PK), `nama`, `username` (unik), `password_hash`, `no_hp`, `alamat_blok`, `role`, `aktif`, `created_at`, `updated_at` (+ teknis sesi: `refresh_token_hash`, `refresh_token_expires_at`, `session_version`) |
+| `jadwal_ronda` | `id_jadwal` (PK), `tanggal`, `shift`, `status`, `created_at`, `updated_at` (+ wajib FR-JDW-01: `pos`, `peserta_ids`) |
+| `kehadiran` | `id_kehadiran` (PK), `id_jadwal` (FK), `id_user` (FK), `status_kehadiran`, `waktu_pencatatan`, `created_at`, `updated_at` |
+| `tukar_giliran` | `id_tukar` (PK), `id_jadwal` (FK), `id_pengaju` (FK), `id_pengganti` (FK), `alasan`, `status_pengajuan`, `created_at`, `updated_at` |
+| `catatan_kejadian` | `id_catatan` (PK), `id_user` (FK), `judul`, `deskripsi`, `waktu_kejadian`, `nama_file_foto`, `created_at`, `updated_at` |
+
+Hapus jadwal ikut menghapus `kehadiran` dan `tukar_giliran`-nya (`ON DELETE CASCADE`, FR-JDW-05).
+Alasan kolom tambahan di luar kamus ada di *Keputusan Desain* di bawah.
 
 ## Status Fitur
 
@@ -66,7 +69,7 @@ punya akun (SRS 3.4.1).
 
 Sesi berlaku sama untuk kedua role: login → access token 15 menit +
 refresh token 7 hari → refresh otomatis oleh aplikasi → logout mencabut
-token di server (detail di [`docs/API.md`](docs/API.md) *Siklus token & refresh*).
+token di server (aturan refresh di bagian *Daftar Endpoint* di bawah).
 
 ## Progress Mingguan (Pertemuan 9–16)
 
@@ -101,10 +104,6 @@ api/
 │   ├── schema.sql        # 5 tabel + foreign key + unique constraint
 │   ├── apply-schema.js   # npm run db:schema
 │   └── seed.js           # npm run db:seed
-├── docs/
-│   ├── ERD.md            # ERD + data dictionary
-│   ├── API.md            # kontrak API + siklus token
-│   └── PERTANYAAN_KONFIRMASI_ASDOS.md
 ├── src/
 │   ├── config/
 │   │   ├── db.js         # connection pool MySQL (WIB)
@@ -122,7 +121,6 @@ api/
 │   ├── SiagaRonda.postman_environment.json
 │   ├── build-collection.js
 │   ├── e2e.ps1           # uji end-to-end 66 skenario
-│   └── README_PENGUJIAN.md
 ├── .env.example
 ├── package.json
 └── README.md
@@ -169,6 +167,27 @@ curl http://localhost:3000/health/db
 
 Semua endpoint selain auth dan health memerlukan header
 `Authorization: Bearer <accessToken>`.
+
+Format respons: berhasil `{ "status": "ok", "message": "opsional", "data": {} }`,
+gagal `{ "status": "error", "message": "..." }` dengan kode HTTP
+200/201/400/401/403/404/409/500. Khusus `401` autentikasi menyertakan `code`:
+
+| `code` | Arti | Tindakan klien |
+|---|---|---|
+| `TOKEN_MISSING` | Header tanpa Bearer token | Kirim token / ke login |
+| `ACCESS_TOKEN_EXPIRED` | Lewat 15 menit | Refresh, lalu ulangi request |
+| `ACCESS_TOKEN_INVALID` | Token rusak/salah tanda tangan | Hapus token, ke login |
+| `SESSION_REVOKED` | Sesi sudah di-refresh/di-logout | Hapus token, ke login |
+| `ACCOUNT_INACTIVE` | Akun dinonaktifkan | Hapus token, ke login |
+
+Aturan refresh di aplikasi: refresh proaktif sebelum access token habis,
+satu proses refresh dalam satu waktu (*single-flight*), simpan pasangan
+token baru secara atomik, ulangi request asal **satu kali**. Refresh token
+yang hilang/terhapus (data aplikasi dibersihkan, ganti perangkat, lewat
+7 hari) tidak bisa dipulihkan — server hanya menyimpan hash-nya — jadi
+pengguna **login ulang** (FR-AUTH-05). Lupa kata sandi warga diatasi Ketua
+RT lewat `PUT /api/warga/:id`; lupa kata sandi Ketua RT tidak diatur SRS
+(hanya via `npm run db:seed -- --reset` oleh operator server).
 
 > Nama path mengikuti SRS B.5. Server juga melayani path yang sama **tanpa**
 > prefix `/api` (mis. `POST /auth/login`, `PUT /tukar-giliran/:id/keputusan`)
@@ -278,15 +297,18 @@ milik catatan, rekap, ekspor CSV, cascade delete, dan logout. Hasil terakhir:
 
 Dua cara menjalankan:
 
-1. **Thunder Client / Postman** — impor
+1. **Thunder Client / Postman** (format Postman v2.1) — reset database dulu
+   (`npm run db:setup`, agar ID seed sesuai), impor
    [`tests/SiagaRonda.postman_collection.json`](tests/SiagaRonda.postman_collection.json)
    dan [`tests/SiagaRonda.postman_environment.json`](tests/SiagaRonda.postman_environment.json),
-   lalu jalankan folder 01–09 berurutan. Panduan lengkap:
-   [`tests/README_PENGUJIAN.md`](tests/README_PENGUJIAN.md).
+   pilih environment-nya, lalu jalankan folder **01–09 berurutan**. Folder 01
+   mengisi token, ID, dan tanggal uji otomatis. Pesan `401` setelah 15 menit
+   itu normal (FR-AUTH-12): jalankan refresh cepat folder 01 (nomor 06/09/10/11)
+   atau ulangi folder 01.
 2. **PowerShell** — `npm run test:e2e` (server dijalankan otomatis).
 
-Contoh body setiap endpoint ada di [`docs/API.md`](docs/API.md); daftar
-method + path lengkap ada di tabel *Daftar Endpoint* di dokumen ini.
+Contoh body yang bisa langsung dijalankan ada di koleksi Thunder Client;
+daftar method + path lengkap ada di tabel *Daftar Endpoint* di dokumen ini.
 
 ## Konvensi Commit
 
