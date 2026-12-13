@@ -202,6 +202,213 @@ Daftar endpoint mengikuti SRS B.5:
 | 28 | Rekap Kehadiran | GET | `/rekap?periode=YYYY-MM` | Mengambil data rekap kehadiran berdasarkan periode bulan dan tahun yang ditentukan |
 
 
+## Contoh JSON
+
+Token ditulis `eyJ...` sebagai singkatan. Semua request ber-token memakai
+header `Authorization: Bearer <accessToken>`, kecuali login dan refresh.
+
+### Login — `POST /auth/login`
+
+Request:
+
+```json
+{ "username": "warga01", "password": "Warga123!" }
+```
+
+Response `200`:
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "tokenType": "Bearer",
+    "accessToken": "eyJ...",
+    "refreshToken": "eyJ...",
+    "expiresIn": 900,
+    "refreshExpiresIn": 604800,
+    "user": {
+      "id": 2,
+      "nama": "Budi Santoso",
+      "username": "warga01",
+      "no_hp": "081200000002",
+      "alamat": "Blok A No. 1",
+      "role": "warga"
+    }
+  }
+}
+```
+
+### Refresh & Logout
+
+`POST /auth/refresh` dan `POST /auth/logout` sama-sama mengirim
+`{ "refreshToken": "eyJ..." }`. Refresh membalas pasangan token baru
+(bentuk sama seperti login); logout membalas `{ "status": "ok", "message": "Logout berhasil." }`.
+
+### Warga — `POST /warga` (Ketua RT)
+
+Request:
+
+```json
+{
+  "nama": "Budi Santoso",
+  "username": "warga01",
+  "password": "Warga123!",
+  "noHp": "081200000002",
+  "alamat": "Blok A No. 1"
+}
+```
+
+Response `201`: `{ "status": "ok", "message": "Data warga dan akun login berhasil dibuat.", "data": { "id": 2, "nama": "Budi Santoso", "username": "warga01", "noHp": "081200000002", "alamat": "Blok A No. 1", "role": "warga" } }`
+
+Item pada `GET /warga` menambah `isActive`, `createdAt`, `updatedAt`.
+Sebagai warga, `GET /warga` hanya mengembalikan `{ "id", "nama", "username" }`.
+
+### Jadwal — `POST /jadwal` (Ketua RT)
+
+Request:
+
+```json
+{
+  "tanggal": "2026-12-20",
+  "shift": "shift_1",
+  "pos": "Pos Utama",
+  "peserta": [2, 4]
+}
+```
+
+Response `201`:
+
+```json
+{
+  "status": "ok",
+  "message": "Jadwal ronda berhasil dibuat.",
+  "data": {
+    "id": 1,
+    "tanggal": "2026-12-20",
+    "shift": "shift_1",
+    "shiftLabel": "Shift 1 (21.00–24.00)",
+    "pos": "Pos Utama",
+    "status": "terjadwal",
+    "peserta": [
+      { "userId": 2, "nama": "Budi Santoso", "username": "warga01", "noHp": "081200000002" }
+    ],
+    "createdAt": "2026-12-13 08:00:00",
+    "updatedAt": "2026-12-13 08:00:00"
+  }
+}
+```
+
+### Kehadiran — `POST /kehadiran` (Ketua RT)
+
+Request:
+
+```json
+{ "jadwalId": 1, "userId": 2, "status": "hadir" }
+```
+
+Response `201`: `{ "status": "ok", "message": "Kehadiran berhasil dicatat.", "data": { "id": 1, "jadwalId": 1, "userId": 2, "status": "hadir" } }`
+
+Item pada `GET /kehadiran` menambah `statusLabel`, `waktuPencatatan`,
+`tanggal`, `shift`, `pos`, `jadwalStatus`, dan `warga {id, nama, username}`.
+
+### Tukar Giliran — `POST /tukar-giliran` dan keputusan
+
+Request pengajuan (Warga pengaju):
+
+```json
+{ "jadwalId": 1, "penggantiId": 3, "alasan": "Ada acara keluarga" }
+```
+
+Request keputusan (oleh calon pengganti) — sama untuk setuju maupun tolak:
+
+```json
+{ "keputusan": "disetujui" }
+```
+
+```json
+{ "keputusan": "ditolak" }
+```
+
+Response pengajuan berisi `id`, `jadwalId`, `pengajuId`, `penggantiId`,
+`alasan`, `status` (`menunggu`/`disetujui`/`ditolak`), ringkasan `jadwal`,
+`pengaju`, `pengganti`, serta `createdAt`/`updatedAt`.
+
+### Catatan — `POST /catatan` (Warga)
+
+Request:
+
+```json
+{
+  "judul": "Lampu pos mati",
+  "deskripsi": "Lampu penerangan pos depan padam sejak pukul 22.00.",
+  "waktuKejadian": "2026-12-20 22:30:00",
+  "fotoNama": "foto_001.jpg"
+}
+```
+
+Respons `201` mengembalikan data catatan yang sama beserta
+`userId`, `tanggalKejadian`, `pemilik {id, nama, username}`, dan `isMine`.
+`400` bila `waktuKejadian` tidak valid atau `fotoNama` berisi path
+(mis. `../../etc/passwd`).
+
+### Rekap — `GET /rekap?periode=2026-12` (Ketua RT)
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "periode": "2026-12",
+    "data": [
+      {
+        "userId": 2,
+        "nama": "Budi Santoso",
+        "username": "warga01",
+        "totalTugas": 4,
+        "hadir": 3,
+        "izin": 1,
+        "sakit": 0,
+        "tidakHadir": 0,
+        "belumDicatat": 1,
+        "persentaseKehadiran": 75
+      }
+    ],
+    "ringkasan": {
+      "totalTugas": 4,
+      "hadir": 3,
+      "izin": 1,
+      "sakit": 0,
+      "tidakHadir": 0,
+      "belumDicatat": 1,
+      "totalJadwal": 4,
+      "persentaseKehadiran": 75,
+      "kosong": false
+    }
+  }
+}
+```
+
+Tambah `&format=csv` pada endpoint yang sama untuk menerima isi CSV
+(`Content-Type: text/csv`, nama berkas `rekap_ronda_YYYY-MM.csv`);
+periode tanpa data membalas `404` dan tidak ada berkas yang dibuat.
+
+### Error
+
+`401` dari middleware autentikasi menyertakan `code` stabil:
+
+```json
+{
+  "status": "error",
+  "code": "ACCESS_TOKEN_EXPIRED",
+  "message": "Token akses sudah kedaluwarsa. Kirim refreshToken ke /api/auth/refresh; bila tidak tersimpan, login ulang."
+}
+```
+
+Error validasi `400` dan konflik `409` berbentuk sama tanpa `code`:
+
+```json
+{ "status": "error", "message": "Warga Budi Santoso sudah bertugas pada tanggal dan shift yang sama." }
+```
+
 ## Alur Ketua RT
 
 Dua role: **Ketua RT** (akun dari seed, FR-AUTH-02) dan **Warga** (akun
