@@ -14,17 +14,17 @@ const FOTO_PATTERN = /^[A-Za-z0-9._-]{1,255}$/;
 
 function serialize(row, currentUserId) {
   return {
-    id: row.id,
-    userId: row.user_id,
+    id: row.id_catatan,
+    userId: row.id_user,
     judul: row.judul,
     deskripsi: row.deskripsi,
     waktuKejadian: dateTime(row.waktu_kejadian),
     tanggalKejadian: dateOnly(row.waktu_kejadian),
-    fotoNama: row.foto_nama,
+    fotoNama: row.nama_file_foto,
     pemilik: row.user_nama
-      ? { id: row.user_id, nama: row.user_nama, username: row.user_username }
+      ? { id: row.id_user, nama: row.user_nama, username: row.user_username }
       : null,
-    isMine: Number(row.user_id) === Number(currentUserId),
+    isMine: Number(row.id_user) === Number(currentUserId),
     createdAt: dateTime(row.created_at),
     updatedAt: dateTime(row.updated_at),
   };
@@ -48,7 +48,7 @@ function buildFilters(req) {
   const params = [];
 
   if (req.query.userId !== undefined) {
-    conditions.push('c.user_id = ?');
+    conditions.push('c.id_user = ?');
     params.push(parseId(req.query.userId, 'ID pembuat'));
   }
 
@@ -99,9 +99,9 @@ const list = asyncHandler(async (req, res) => {
 
   let sql = `SELECT c.*, u.nama AS user_nama, u.username AS user_username
                FROM catatan_kejadian c
-               JOIN users u ON u.id = c.user_id`;
+               JOIN users u ON u.id_user = c.id_user`;
   if (conditions.length > 0) sql += ` WHERE ${conditions.join(' AND ')}`;
-  sql += ' ORDER BY c.waktu_kejadian DESC, c.id DESC LIMIT ? OFFSET ?';
+  sql += ' ORDER BY c.waktu_kejadian DESC, c.id_catatan DESC LIMIT ? OFFSET ?';
 
   const [rows] = await pool.query(sql, [...params, limit, offset]);
   return res.json({
@@ -116,8 +116,8 @@ const detail = asyncHandler(async (req, res) => {
   const [rows] = await pool.execute(
     `SELECT c.*, u.nama AS user_nama, u.username AS user_username
        FROM catatan_kejadian c
-       JOIN users u ON u.id = c.user_id
-      WHERE c.id = ? LIMIT 1`,
+       JOIN users u ON u.id_user = c.id_user
+      WHERE c.id_catatan = ? LIMIT 1`,
     [id]
   );
   if (!rows[0]) throw new HttpError(404, 'Catatan kejadian tidak ditemukan.');
@@ -138,10 +138,12 @@ const create = asyncHandler(async (req, res) => {
     );
   }
 
-  const fotoNama = validateFotoNama(body.fotoNama ?? body.foto_nama);
+  const fotoNama = validateFotoNama(
+    body.fotoNama ?? body.nama_file_foto ?? body.foto_nama
+  );
 
   const [result] = await pool.execute(
-    `INSERT INTO catatan_kejadian (user_id, judul, deskripsi, waktu_kejadian, foto_nama)
+    `INSERT INTO catatan_kejadian (id_user, judul, deskripsi, waktu_kejadian, nama_file_foto)
      VALUES (?, ?, ?, ?, ?)`,
     [req.user.sub, judul, deskripsi, waktuKejadian, fotoNama]
   );
@@ -149,8 +151,8 @@ const create = asyncHandler(async (req, res) => {
   const [rows] = await pool.execute(
     `SELECT c.*, u.nama AS user_nama, u.username AS user_username
        FROM catatan_kejadian c
-       JOIN users u ON u.id = c.user_id
-      WHERE c.id = ?`,
+       JOIN users u ON u.id_user = c.id_user
+      WHERE c.id_catatan = ?`,
     [result.insertId]
   );
 
@@ -166,13 +168,13 @@ const update = asyncHandler(async (req, res) => {
   const body = req.body || {};
 
   const [rows] = await pool.execute(
-    'SELECT * FROM catatan_kejadian WHERE id = ? LIMIT 1',
+    'SELECT * FROM catatan_kejadian WHERE id_catatan = ? LIMIT 1',
     [id]
   );
   const existing = rows[0];
   if (!existing) throw new HttpError(404, 'Catatan kejadian tidak ditemukan.');
 
-  if (Number(existing.user_id) !== Number(req.user.sub)) {
+  if (Number(existing.id_user) !== Number(req.user.sub)) {
     throw new HttpError(403, 'Hanya pembuat catatan yang dapat mengubah catatan ini.');
   }
 
@@ -196,23 +198,27 @@ const update = asyncHandler(async (req, res) => {
     }
   }
 
+  const fotoInput =
+    body.fotoNama ?? body.nama_file_foto ?? body.foto_nama;
   const fotoNama =
-    body.fotoNama === undefined && body.foto_nama === undefined
-      ? existing.foto_nama
-      : validateFotoNama(body.fotoNama ?? body.foto_nama);
+    body.fotoNama === undefined &&
+    body.nama_file_foto === undefined &&
+    body.foto_nama === undefined
+      ? existing.nama_file_foto
+      : validateFotoNama(fotoInput);
 
   await pool.execute(
     `UPDATE catatan_kejadian
-        SET judul = ?, deskripsi = ?, waktu_kejadian = ?, foto_nama = ?
-      WHERE id = ?`,
+        SET judul = ?, deskripsi = ?, waktu_kejadian = ?, nama_file_foto = ?
+      WHERE id_catatan = ?`,
     [judul, deskripsi, waktuKejadian, fotoNama, id]
   );
 
   const [updated] = await pool.execute(
     `SELECT c.*, u.nama AS user_nama, u.username AS user_username
        FROM catatan_kejadian c
-       JOIN users u ON u.id = c.user_id
-      WHERE c.id = ?`,
+       JOIN users u ON u.id_user = c.id_user
+      WHERE c.id_catatan = ?`,
     [id]
   );
 
@@ -227,17 +233,17 @@ const remove = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, 'ID catatan');
 
   const [rows] = await pool.execute(
-    'SELECT * FROM catatan_kejadian WHERE id = ? LIMIT 1',
+    'SELECT * FROM catatan_kejadian WHERE id_catatan = ? LIMIT 1',
     [id]
   );
   const existing = rows[0];
   if (!existing) throw new HttpError(404, 'Catatan kejadian tidak ditemukan.');
 
-  if (Number(existing.user_id) !== Number(req.user.sub)) {
+  if (Number(existing.id_user) !== Number(req.user.sub)) {
     throw new HttpError(403, 'Hanya pembuat catatan yang dapat menghapus catatan ini.');
   }
 
-  await pool.execute('DELETE FROM catatan_kejadian WHERE id = ?', [id]);
+  await pool.execute('DELETE FROM catatan_kejadian WHERE id_catatan = ?', [id]);
   return res.json({
     status: 'ok',
     message: 'Catatan kejadian berhasil dihapus.',

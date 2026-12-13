@@ -5,7 +5,7 @@ const env = require('../config/env');
 function signAccessToken(user) {
   return jwt.sign(
     {
-      sub: String(user.id),
+      sub: String(user.id_user ?? user.id),
       type: 'access',
       role: user.role,
       username: user.username,
@@ -20,7 +20,7 @@ function signAccessToken(user) {
 function signRefreshToken(user) {
   return jwt.sign(
     {
-      sub: String(user.id),
+      sub: String(user.id_user ?? user.id),
       type: 'refresh',
       jti: crypto.randomUUID(),
       ver: Number(user.session_version || 0),

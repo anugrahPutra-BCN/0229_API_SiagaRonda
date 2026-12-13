@@ -204,3 +204,43 @@ Bedakan penyebabnya lewat `code` pada response `401`:
 Di aplikasi Android, ketiga kode selain `ACCESS_TOKEN_EXPIRED` langsung
 mengakhiri sesi dan membuka halaman Login; `ACCESS_TOKEN_EXPIRED` ditangani
 diam-diam oleh `TokenAuthenticator` sehingga pengguna tidak melihat apa pun.
+
+## 8. Refresh token hilang, terlupa, atau terhapus
+
+Refresh token **tidak bisa dipulihkan**. Server hanya menyimpan hash SHA-256
+di `users.refresh_token_hash`; token asli hanya ada di perangkat pengguna
+(DataStore). Bila token asli hilang, tidak ada endpoint "lupa token" dan
+memang tidak boleh ada — siapa pun yang bisa meminta token pengganti tanpa
+password berarti bisa mengambil alih akun.
+
+| Kondisi | Akibat | Jalan keluar |
+|---|---|---|
+| Data aplikasi dihapus / clear DataStore | Refresh token hilang | Login ulang dengan username + password |
+| Aplikasi dihapus lalu dipasang lagi | Refresh token hilang | Login ulang |
+| Ganti HP / pindah perangkat | Refresh token tidak ikut | Login ulang di perangkat baru (sesi lama otomatis tergantikan) |
+| Environment Thunder Client direset/dihapus | `refreshKetua` dsb. kosong | Jalankan folder **01. Auth** lagi (login) |
+| Refresh token lewat 7 hari | `POST /api/auth/refresh` → `401` | Login ulang |
+| Klien salah menyimpan (mis. hanya menyimpan access token) | Access token habis → `401`, refresh mustahil | Login ulang; perbaiki penyimpanan token di klien |
+
+Perilaku ini sesuai SRS: FR-AUTH-05 mewajibkan "Jika refresh gagal, aplikasi
+harus mengarahkan pengguna ke halaman login". Login ulang **bukan** hal
+darurat: pengguna cukup memasukkan username + password seperti pertama kali,
+lalu aplikasi menyimpan pasangan token yang baru.
+
+Di Thunder Client, cara login ulang tanpa menghapus data uji:
+
+1. Folder **01. Auth**, request **01** (Ketua RT) / login warga terkait —
+   request ini menyimpan token baru ke environment.
+2. Request lama yang memakai token sebelumnya akan `401 SESSION_REVOKED`
+   (normal, satu sesi aktif) — pakai token dari environment yang baru.
+
+Bedakan dengan **lupa kata sandi** (masalah lain):
+
+- **Warga lupa kata sandi:** Ketua RT menggantinya lewat
+  `PUT /api/warga/:id` dengan field `password` baru (FR-WRG-03). Sesi lama
+  warga tersebut langsung dicabut; warga login dengan kata sandi baru.
+- **Ketua RT lupa kata sandi:** SRS tidak menyediakan mekanisme reset.
+  Satu-satunya jalan teknis saat ini adalah menjalankan seed dengan reset
+  (`npm run db:seed -- --reset`) di server — tindakan operator server,
+  bukan fitur aplikasi. Celah SRS ini dicatat di
+  `PERTANYAAN_KONFIRMASI_ASDOS.md`.

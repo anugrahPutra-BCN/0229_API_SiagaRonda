@@ -44,7 +44,7 @@ const warga = [
 
 async function upsertUser(connection, data) {
   const [rows] = await connection.execute(
-    'SELECT id FROM users WHERE username = ? LIMIT 1',
+    'SELECT id_user FROM users WHERE username = ? LIMIT 1',
     [data.username]
   );
 
@@ -53,11 +53,11 @@ async function upsertUser(connection, data) {
       const hash = await bcrypt.hash(data.password, BCRYPT_COST);
       await connection.execute(
         `UPDATE users
-            SET password_hash = ?, role = ?, is_active = 1, deleted_at = NULL,
+            SET password_hash = ?, role = ?, aktif = 1,
                 refresh_token_hash = NULL, refresh_token_expires_at = NULL,
                 session_version = session_version + 1
-          WHERE id = ?`,
-        [hash, data.role, rows[0].id]
+          WHERE id_user = ?`,
+        [hash, data.role, rows[0].id_user]
       );
       return { ...data, action: 'password direset' };
     }
@@ -66,7 +66,7 @@ async function upsertUser(connection, data) {
 
   const hash = await bcrypt.hash(data.password, BCRYPT_COST);
   await connection.execute(
-    `INSERT INTO users (nama, username, password_hash, no_hp, alamat, role)
+    `INSERT INTO users (nama, username, password_hash, no_hp, alamat_blok, role)
      VALUES (?, ?, ?, ?, ?, ?)`,
     [data.nama, data.username, hash, data.no_hp, data.alamat, data.role]
   );

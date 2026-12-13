@@ -116,12 +116,14 @@ jalankan request **09. Refresh Cepat Ketua RT** tanpa perlu password.
 
 ### 3.4 Manajemen Tukar Giliran (SRS 3.5, FR-TKG-01…09)
 
-1. Warga mengajukan → `POST /api/tukar` (jadwal miliknya, calon pengganti,
-   alasan).
-2. Ketua RT membuka menu → `GET /api/tukar` melihat **seluruh** pengajuan,
-   dapat mencari dengan `search` (FR-TKG-02/07).
-3. Calon pengganti (bukan Ketua RT) memutuskan → `POST /api/tukar/:id/setujui`
-   atau `/tolak` (FR-TKG-05/08).
+1. Warga mengajukan → `POST /api/tukar-giliran` (jadwal miliknya, calon
+   pengganti, alasan).
+2. Ketua RT membuka menu → `GET /api/tukar-giliran` melihat **seluruh**
+   pengajuan, dapat mencari dengan `search` (FR-TKG-02/07).
+3. Calon pengganti (bukan Ketua RT) memutuskan →
+   `PUT /api/tukar-giliran/:id/keputusan` dengan body
+   `{ "keputusan": "disetujui" }` atau `{ "keputusan": "ditolak" }`
+   (FR-TKG-05/08, SRS B.5 no. 21).
 4. Bila disetujui, dalam satu transaksi peserta jadwal diganti dan kehadiran
    terkait disesuaikan (FR-TKG-06). Bila ditolak, jadwal tidak berubah.
 5. Warga pengaju dapat mengubah atau membatalkan selama status `menunggu`
@@ -169,19 +171,19 @@ Backend tidak mengerjakan bagian berikut karena SRS menempatkannya di aplikasi:
 
 | SRS B.5 | Implementasi | Status |
 |---|---|---|
-| `POST /auth/login`, `/auth/refresh`, `/auth/logout` | `/api/auth/...` | ✅ (prefix `/api`) |
-| `GET/POST/PUT/DELETE /warga` | `/api/warga` | ✅ |
-| `GET/POST/PUT/DELETE /jadwal` | `/api/jadwal` | ✅ |
-| `GET/POST/PUT/DELETE /kehadiran` | `/api/kehadiran` | ✅ |
-| `GET/POST/PUT/DELETE /tukar-giliran` | `/api/tukar` | ⚠️ beda nama path |
-| `PUT /tukar-giliran/:id/keputusan` | `POST /api/tukar/:id/setujui` dan `/tolak` | ⚠️ beda method/bentuk |
-| `GET/POST/PUT/DELETE /catatan` | `/api/catatan` | ✅ |
-| `GET /rekap?periode=YYYY-MM` | `/api/rekap?periode=YYYY-MM` | ✅ |
+| `POST /auth/login`, `/auth/refresh`, `/auth/logout` | `/api/auth/...` dan `/auth/...` | ✅ (keduanya dilayani) |
+| `GET/POST/PUT/DELETE /warga` | `/api/warga` dan `/warga` | ✅ |
+| `GET/POST/PUT/DELETE /jadwal` | `/api/jadwal` dan `/jadwal` | ✅ |
+| `GET/POST/PUT/DELETE /kehadiran` | `/api/kehadiran` dan `/kehadiran` | ✅ |
+| `GET/POST/PUT/DELETE /tukar-giliran` | `/api/tukar-giliran` dan `/tukar-giliran` | ✅ |
+| `PUT /tukar-giliran/:id/keputusan` | `PUT /api/tukar-giliran/:id/keputusan` body `{keputusan}` | ✅ (`POST /tukar/:id/setujui|tolak` tetap ada sebagai alias) |
+| `GET/POST/PUT/DELETE /catatan` | `/api/catatan` dan `/catatan` | ✅ |
+| `GET /rekap?periode=YYYY-MM` | `/api/rekap?periode=YYYY-MM` dan `/rekap` | ✅ |
 
 Endpoint tambahan (tidak menggantikan yang di atas, dibutuhkan FR):
 `GET /api/auth/me`, `GET /api/jadwal/saya`, `GET /api/kehadiran/saya`,
-`GET /api/kehadiran/jadwal/:id`, `GET /api/kehadiran/:id`,
-`GET /api/tukar/kandidat/:jadwalId`, `GET /api/tukar/:id`,
+`GET /api/kehadiran/jadwal/:jadwalId`, `GET /api/kehadiran/:id`,
+`GET /api/tukar-giliran/kandidat/:jadwalId`, `GET /api/tukar-giliran/:id`,
 `GET /api/rekap/detail`, `GET /api/rekap/export`.
 
 ## 6. Keputusan dan perbedaan yang terbuka
@@ -189,14 +191,13 @@ Endpoint tambahan (tidak menggantikan yang di atas, dibutuhkan FR):
 | Hal | SRS | Implementasi | Status |
 |---|---|---|---|
 | Peserta jadwal | 5 tabel tanpa tabel penghubung jadwal–warga | Array ID pada `jadwal_ronda.peserta_ids` | Keputusan, ditanyakan ke asdos |
-| Path tukar giliran | `/tukar-giliran` | `/api/tukar` | Beda nama; dapat ditambah alias |
-| Keputusan tukar | `PUT /tukar-giliran/:id/keputusan` | `POST /:id/setujui` dan `/:id/tolak` | Beda bentuk; dapat ditambah alias |
 | Versi sesi | Tidak disebut | Kolom `users.session_version` | Tambahan untuk SEC-07 / FR-AUTH-05, tetap 5 tabel |
-| Hapus warga | Hapus setelah konfirmasi; tolak bila terjadwal | Ditolak `409` bila terjadwal; jika punya riwayat → nonaktif (`is_active=0`) | Keputusan untuk menjaga riwayat; ditanyakan ke asdos |
+| Hapus warga | Hapus setelah konfirmasi; tolak bila terjadwal | Ditolak `409` bila terjadwal; jika punya riwayat → nonaktif (`aktif=0`), sesuai langkah 8 SRS 3.2.2 | Sesuai SRS |
 | Status kehadiran | Tidak dirinci | `hadir`, `izin`, `sakit`, `tidak_hadir` | Keputusan |
-| Nama kolom | `id_user`, `alamat_blok` | `user_id`, `alamat` | Ditanyakan ke asdos (butir 18) |
+| Nama kolom | Kamus B.4.1: `id_user`, `alamat_blok`, `aktif`, `id_jadwal`, `status_kehadiran`, `nama_file_foto`, dst. | Persis kamus B.4.1 | ✅ Sesuai SRS |
+| Kolom `pos` jadwal | Tidak ada di kamus, wajib di FR-JDW-01 | `jadwal_ronda.pos` | Mengikuti FR-JDW-01 |
 | Sesi per akun | Tidak diatur | Satu sesi aktif | Keputusan teknis, tidak bertentangan |
-| Otoritas tukar giliran | 3.5.3: calon pengganti; bagian 2 dan 4.1: Ketua RT | Calon pengganti | Mengikuti 3.5.3; pertanyaan asdos butir 2 |
+| Otoritas tukar giliran | 3.5.3 + B.5 no. 21: calon pengganti; bagian 2 dan 4.1: Ketua RT | Calon pengganti | Mengikuti 3.5.3/B.5; pertanyaan asdos butir 2 |
 
 Daftar pertanyaan lengkap ada di `PERTANYAAN_KONFIRMASI_ASDOS.md`.
 

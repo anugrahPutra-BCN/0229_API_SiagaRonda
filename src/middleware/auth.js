@@ -38,13 +38,13 @@ async function authenticate(req, res, next) {
 
   try {
     const [rows] = await pool.execute(
-      `SELECT id, nama, username, role, is_active, deleted_at, session_version
-         FROM users WHERE id = ? LIMIT 1`,
+      `SELECT id_user, nama, username, role, aktif, session_version
+         FROM users WHERE id_user = ? LIMIT 1`,
       [payload.sub]
     );
     const user = rows[0];
 
-    if (!user || user.is_active !== 1 || user.deleted_at !== null) {
+    if (!user || Number(user.aktif) !== 1) {
       return res.status(401).json({
         status: 'error',
         code: 'ACCOUNT_INACTIVE',

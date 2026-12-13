@@ -118,7 +118,7 @@ folder 02–08 tetap berjalan normal.
 - Warga: list, create, detail, update, delete
 - Jadwal: list, saya, detail, create, update, delete
 - Kehadiran: saya, per jadwal, list, detail, create, update, delete
-- Tukar: list, kandidat, detail, create, update, delete, setujui, tolak
+- Tukar: list, kandidat, detail, create, update, delete, keputusan (PUT)
 - Catatan: list, detail, create, update, delete
 - Rekap: ringkasan, detail, ekspor CSV
 

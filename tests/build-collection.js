@@ -477,8 +477,7 @@ const kehadiranItems = [
     raw: `{
   "jadwalId": {{idJadwal}},
   "userId": {{idWarga1}},
-  "status": "hadir",
-  "catatan": "Tepat waktu"
+  "status": "hadir"
 }`,
     expect: 201,
     script: [
@@ -563,7 +562,7 @@ const tukarItems = [
   postmanItem({
     name: '01. Kandidat Pengganti (harap 200)',
     method: 'GET',
-    path: '/api/tukar/kandidat/{{idJadwal}}',
+    path: '/api/tukar-giliran/kandidat/{{idJadwal}}',
     token: 'w1',
     expect: 200,
     script: [
@@ -577,7 +576,7 @@ const tukarItems = [
   postmanItem({
     name: '02. Warga 01 Mengajukan Tukar (harap 201)',
     method: 'POST',
-    path: '/api/tukar',
+    path: '/api/tukar-giliran',
     token: 'w1',
     raw: `{
   "jadwalId": {{idJadwal}},
@@ -595,7 +594,7 @@ const tukarItems = [
   postmanItem({
     name: '03. Pengajuan Ganda Ditolak (harap 409)',
     method: 'POST',
-    path: '/api/tukar',
+    path: '/api/tukar-giliran',
     token: 'w1',
     raw: `{
   "jadwalId": {{idJadwal}},
@@ -607,7 +606,7 @@ const tukarItems = [
   postmanItem({
     name: '04. Pengaju Memperbarui Pengajuan (harap 200)',
     method: 'PUT',
-    path: '/api/tukar/{{idTukar}}',
+    path: '/api/tukar-giliran/{{idTukar}}',
     token: 'w1',
     json: { alasan: 'Acara keluarga di luar kota' },
     expect: 200,
@@ -618,16 +617,17 @@ const tukarItems = [
   }),
   postmanItem({
     name: '05. Bukan Calon Pengganti Ditolak Menyetujui (harap 403)',
-    method: 'POST',
-    path: '/api/tukar/{{idTukar}}/setujui',
+    method: 'PUT',
+    path: '/api/tukar-giliran/{{idTukar}}/keputusan',
     token: 'w3',
+    json: { keputusan: 'disetujui' },
     expect: 403,
-    desc: 'FR-TKG-05: keputusan ada di calon pengganti.',
+    desc: 'SRS B.5 no. 21 + FR-TKG-05: keputusan ada di calon pengganti.',
   }),
   postmanItem({
     name: '06. Calon Pengganti Melihat Pengajuan Masuk (harap 200)',
     method: 'GET',
-    path: '/api/tukar',
+    path: '/api/tukar-giliran',
     token: 'w2',
     expect: 200,
     script: [
@@ -639,15 +639,16 @@ const tukarItems = [
   }),
   postmanItem({
     name: '07. Calon Pengganti Menyetujui (harap 200)',
-    method: 'POST',
-    path: '/api/tukar/{{idTukar}}/setujui',
+    method: 'PUT',
+    path: '/api/tukar-giliran/{{idTukar}}/keputusan',
     token: 'w2',
+    json: { keputusan: 'disetujui' },
     expect: 200,
     script: [
       'var b = pm.response.json();',
       'pm.test("Status disetujui", function () { pm.expect(b.data.status).to.eql("disetujui"); });',
     ],
-    desc: 'FR-TKG-06. Pengganti menggantikan pengaju di jadwal.',
+    desc: 'SRS B.5 no. 21 + FR-TKG-06. Pengganti menggantikan pengaju di jadwal.',
   }),
   postmanItem({
     name: '08. Peserta Jadwal Berganti ke Pengganti (harap 200)',
@@ -677,7 +678,7 @@ const tukarItems = [
   postmanItem({
     name: '10. Peserta Lain Mengajukan Tukar Baru (harap 201)',
     method: 'POST',
-    path: '/api/tukar',
+    path: '/api/tukar-giliran',
     token: 'w3',
     raw: `{
   "jadwalId": {{idJadwal}},
@@ -693,14 +694,14 @@ const tukarItems = [
   postmanItem({
     name: '11. Bukan Pengaju Ditolak Membatalkan (harap 403)',
     method: 'DELETE',
-    path: '/api/tukar/{{idTukarBatal}}',
+    path: '/api/tukar-giliran/{{idTukarBatal}}',
     token: 'w2',
     expect: 403,
   }),
   postmanItem({
     name: '12. Pengaju Membatalkan Pengajuan (harap 200)',
     method: 'DELETE',
-    path: '/api/tukar/{{idTukarBatal}}',
+    path: '/api/tukar-giliran/{{idTukarBatal}}',
     token: 'w3',
     expect: 200,
     desc: 'FR-TKG-04: pembatalan menghapus baris pengajuan selama menunggu.',
@@ -894,7 +895,7 @@ const aturanHapusItems = [
   postmanItem({
     name: '03. Ajukan Tukar ke Pengganti Uji (harap 201)',
     method: 'POST',
-    path: '/api/tukar',
+    path: '/api/tukar-giliran',
     token: 'w1',
     raw: `{
   "jadwalId": {{idJadwalPengganti}},
@@ -922,7 +923,7 @@ const aturanHapusItems = [
   postmanItem({
     name: '05. Pengajuan Menunggu Otomatis Ditolak (harap 200)',
     method: 'GET',
-    path: '/api/tukar?status=ditolak',
+    path: '/api/tukar-giliran?status=ditolak',
     token: 'ketua',
     expect: 200,
     script: [

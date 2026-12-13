@@ -171,7 +171,7 @@ try {
 
   Write-Output '=== KEHADIRAN ==='
   $catat = Call POST '/api/kehadiran' $kt @{
-    jadwalId = $jadwalId; userId = $ids['warga01']; status = 'hadir'; catatan = 'Tepat waktu'
+    jadwalId = $jadwalId; userId = $ids['warga01']; status = 'hadir'
   }
   Check 'Ketua RT mencatat kehadiran (201)' ($catat.status -eq 201)
 
@@ -199,31 +199,31 @@ try {
   Check 'Warga ditolak melihat seluruh kehadiran (403)' ($kehadiranAll.status -eq 403)
 
   Write-Output '=== TUKAR GILIRAN ==='
-  $kandidat = Call GET "/api/tukar/kandidat/$jadwalId" $t1
+  $kandidat = Call GET "/api/tukar-giliran/kandidat/$jadwalId" $t1
   $kandidatNames = @($kandidat.body.data.kandidat | ForEach-Object { $_.username })
   Check 'Kandidat pengganti mengecualikan pengaju dan peserta' ($kandidat.ok -and $kandidatNames -contains 'warga02' -and -not ($kandidatNames -contains 'warga01') -and -not ($kandidatNames -contains 'warga03'))
 
-  $tukar = Call POST '/api/tukar' $t1 @{
+  $tukar = Call POST '/api/tukar-giliran' $t1 @{
     jadwalId = $jadwalId; penggantiId = $ids['warga02']; alasan = 'Ada acara keluarga'
   }
   Check 'Warga dapat mengajukan tukar giliran (201)' ($tukar.status -eq 201 -and $tukar.body.data.status -eq 'menunggu')
   $tukarId = $tukar.body.data.id
 
-  $tukarSelf = Call POST '/api/tukar' $t1 @{
+  $tukarSelf = Call POST '/api/tukar-giliran' $t1 @{
     jadwalId = $jadwalId; penggantiId = $ids['warga02']; alasan = 'Pengajuan kedua'
   }
   Check 'Pengajuan ganda untuk jadwal yang sama ditolak (409)' ($tukarSelf.status -eq 409)
 
-  $tukarEdit = Call PUT "/api/tukar/$tukarId" $t1 @{ alasan = 'Acara keluarga di luar kota' }
+  $tukarEdit = Call PUT "/api/tukar-giliran/$tukarId" $t1 @{ alasan = 'Acara keluarga di luar kota' }
   Check 'Pengaju dapat memperbarui pengajuan' ($tukarEdit.ok -and $tukarEdit.body.data.alasan -eq 'Acara keluarga di luar kota')
 
-  $tukarWrong = Call POST "/api/tukar/$tukarId/setujui" $t3
+  $tukarWrong = Call PUT "/api/tukar-giliran/$tukarId/keputusan" $t3 @{ keputusan = 'disetujui' }
   Check 'Bukan calon pengganti ditolak menyetujui (403)' ($tukarWrong.status -eq 403)
 
-  $tukarList = Call GET '/api/tukar' $t2
+  $tukarList = Call GET '/api/tukar-giliran' $t2
   Check 'Calon pengganti melihat pengajuan masuk' (@($tukarList.body.data | Where-Object { $_.id -eq $tukarId }).Count -eq 1)
 
-  $tukarApprove = Call POST "/api/tukar/$tukarId/setujui" $t2
+  $tukarApprove = Call PUT "/api/tukar-giliran/$tukarId/keputusan" $t2 @{ keputusan = 'disetujui' }
   Check 'Calon pengganti dapat menyetujui' ($tukarApprove.ok -and $tukarApprove.body.data.status -eq 'disetujui')
 
   $jadwalAfter = Call GET "/api/jadwal/$jadwalId" $kt
@@ -234,14 +234,14 @@ try {
   $rowW2 = @($perJadwalAfter.body.data.peserta | Where-Object { $_.username -eq 'warga02' })[0]
   Check 'Data kehadiran ikut berpindah ke pengganti' ($rowW2.status -eq 'hadir')
 
-  $tukarCancel = Call POST '/api/tukar' $t3 @{
+  $tukarCancel = Call POST '/api/tukar-giliran' $t3 @{
     jadwalId = $jadwalId; penggantiId = $ids['warga01']; alasan = 'Ingin menjajal pembatalan'
   }
   Check 'Peserta lain dapat mengajukan tukar baru' ($tukarCancel.status -eq 201)
   $cancelId = $tukarCancel.body.data.id
-  $cancelByOther = Call DELETE "/api/tukar/$cancelId" $t2
+  $cancelByOther = Call DELETE "/api/tukar-giliran/$cancelId" $t2
   Check 'Bukan pengaju ditolak membatalkan (403)' ($cancelByOther.status -eq 403)
-  $cancel = Call DELETE "/api/tukar/$cancelId" $t3
+  $cancel = Call DELETE "/api/tukar-giliran/$cancelId" $t3
   Check 'Pengaju dapat membatalkan pengajuan' ($cancel.ok)
 
   Write-Output '=== CATATAN KEJADIAN ==='
@@ -309,13 +309,13 @@ try {
     tanggal = (Get-Date).AddDays(6).ToString('yyyy-MM-dd'); shift = 'shift_1'; pos = 'Pos Uji'
     peserta = @($ids['warga01'])
   }
-  $tukarGanti = Call POST '/api/tukar' $t1 @{
+  $tukarGanti = Call POST '/api/tukar-giliran' $t1 @{
     jadwalId = $jadwalGanti.body.data.id; penggantiId = $gantiId; alasan = 'Uji nonaktif pengganti'
   }
   Check 'Pengajuan tukar untuk pengganti uji dibuat (201)' ($tukarGanti.status -eq 201)
   $hapusGanti = Call DELETE "/api/warga/$gantiId" $kt
   Check 'Warga dengan riwayat tukar dinonaktifkan (soft)' ($hapusGanti.ok -and $hapusGanti.body.data.mode -eq 'soft')
-  $tukarDitolak = Call GET '/api/tukar?status=ditolak' $kt
+  $tukarDitolak = Call GET '/api/tukar-giliran?status=ditolak' $kt
   $barisDitolak = @($tukarDitolak.body.data | Where-Object { $_.id -eq $tukarGanti.body.data.id })
   Check 'Pengajuan menunggu otomatis ditolak saat pengganti dinonaktifkan' ($barisDitolak.Count -eq 1 -and $barisDitolak[0].status -eq 'ditolak')
   $null = Call DELETE "/api/jadwal/$($jadwalGanti.body.data.id)" $kt

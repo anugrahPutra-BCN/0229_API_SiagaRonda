@@ -41,13 +41,30 @@ app.get('/health/db', async (_req, res) => {
   }
 });
 
-app.use('/api/auth', authRoutes);
-app.use('/api/warga', wargaRoutes);
-app.use('/api/jadwal', jadwalRoutes);
-app.use('/api/kehadiran', kehadiranRoutes);
-app.use('/api/tukar', tukarRoutes);
-app.use('/api/catatan', catatanRoutes);
-app.use('/api/rekap', rekapRoutes);
+// Path endpoint mengikuti SRS B.5 (tanpa prefix). Prefix /api
+// tetap dilayani untuk kompatibilitas klien yang sudah ada;
+// keduanya menunjuk router yang sama.
+const routeMounts = [
+  ['/auth', authRoutes],
+  ['/api/auth', authRoutes],
+  ['/warga', wargaRoutes],
+  ['/api/warga', wargaRoutes],
+  ['/jadwal', jadwalRoutes],
+  ['/api/jadwal', jadwalRoutes],
+  ['/kehadiran', kehadiranRoutes],
+  ['/api/kehadiran', kehadiranRoutes],
+  ['/tukar-giliran', tukarRoutes],
+  ['/api/tukar-giliran', tukarRoutes],
+  ['/tukar', tukarRoutes],
+  ['/api/tukar', tukarRoutes],
+  ['/catatan', catatanRoutes],
+  ['/api/catatan', catatanRoutes],
+  ['/rekap', rekapRoutes],
+  ['/api/rekap', rekapRoutes],
+];
+for (const [mountPath, router] of routeMounts) {
+  app.use(mountPath, router);
+}
 
 app.use(notFound);
 app.use(errorHandler);

@@ -2,7 +2,7 @@ const pool = require('../config/db');
 const asyncHandler = require('../utils/async-handler');
 const HttpError = require('../utils/http-error');
 const { dateOnly, dateTime, isValidDateOnly, isValidPeriod } = require('../utils/datetime');
-const { parseId, optionalText, requireEnum } = require('../utils/validate');
+const { parseId, requireEnum } = require('../utils/validate');
 const { parsePesertaIds } = require('../utils/peserta');
 
 const STATUSES = ['hadir', 'izin', 'sakit', 'tidak_hadir'];
@@ -15,20 +15,18 @@ const STATUS_LABELS = {
 
 function serialize(row) {
   return {
-    id: row.id,
-    jadwalId: row.jadwal_id,
-    userId: row.user_id,
-    status: row.status,
-    statusLabel: STATUS_LABELS[row.status] || row.status,
-    catatan: row.catatan,
-    dicatatOleh: row.dicatat_oleh,
-    dicatatOlehNama: row.dicatat_oleh_nama || null,
+    id: row.id_kehadiran,
+    jadwalId: row.id_jadwal,
+    userId: row.id_user,
+    status: row.status_kehadiran,
+    statusLabel: STATUS_LABELS[row.status_kehadiran] || row.status_kehadiran,
+    waktuPencatatan: dateTime(row.waktu_pencatatan),
     tanggal: dateOnly(row.tanggal),
     shift: row.shift,
     pos: row.pos,
     jadwalStatus: row.jadwal_status,
     warga: row.nama
-      ? { id: row.user_id, nama: row.nama, username: row.username }
+      ? { id: row.id_user, nama: row.nama, username: row.username }
       : null,
     createdAt: dateTime(row.created_at),
     updatedAt: dateTime(row.updated_at),
@@ -37,8 +35,8 @@ function serialize(row) {
 
 async function findJadwal(connection, jadwalId) {
   const [rows] = await connection.execute(
-    `SELECT id, tanggal, shift, pos, status, peserta_ids
-       FROM jadwal_ronda WHERE id = ? LIMIT 1`,
+    `SELECT id_jadwal, tanggal, shift, pos, status, peserta_ids
+       FROM jadwal_ronda WHERE id_jadwal = ? LIMIT 1`,
     [jadwalId]
   );
   return rows[0] || null;
@@ -59,17 +57,17 @@ const list = asyncHandler(async (req, res) => {
   const params = [];
 
   if (req.query.jadwalId !== undefined) {
-    conditions.push('k.jadwal_id = ?');
+    conditions.push('k.id_jadwal = ?');
     params.push(parseId(req.query.jadwalId, 'ID jadwal'));
   }
 
   if (req.query.userId !== undefined) {
-    conditions.push('k.user_id = ?');
+    conditions.push('k.id_user = ?');
     params.push(parseId(req.query.userId, 'ID warga'));
   }
 
   if (req.query.status) {
-    conditions.push('k.status = ?');
+    conditions.push('k.status_kehadiran = ?');
     params.push(requireEnum(req.query.status, STATUSES, 'Status kehadiran'));
   }
 
@@ -94,7 +92,7 @@ const list = asyncHandler(async (req, res) => {
   const search = String(req.query.search || '').trim();
   if (search) {
     conditions.push(
-      `(u.nama LIKE ? OR u.username LIKE ? OR k.status LIKE ?
+      `(u.nama LIKE ? OR u.username LIKE ? OR k.status_kehadiran LIKE ?
         OR DATE_FORMAT(j.tanggal, '%Y-%m-%d') LIKE ? OR j.pos LIKE ?)`
     );
     const keyword = `%${search}%`;
@@ -102,11 +100,10 @@ const list = asyncHandler(async (req, res) => {
   }
 
   let sql = `SELECT k.*, j.tanggal, j.shift, j.pos, j.status AS jadwal_status,
-                    u.nama, u.username, c.nama AS dicatat_oleh_nama
+                    u.nama, u.username
                FROM kehadiran k
-               JOIN jadwal_ronda j ON j.id = k.jadwal_id
-               JOIN users u ON u.id = k.user_id
-               LEFT JOIN users c ON c.id = k.dicatat_oleh`;
+               JOIN jadwal_ronda j ON j.id_jadwal = k.id_jadwal
+               JOIN users u ON u.id_user = k.id_user`;
   if (conditions.length > 0) sql += ` WHERE ${conditions.join(' AND ')}`;
   sql += ' ORDER BY j.tanggal DESC, j.shift ASC, u.nama ASC';
 
@@ -115,11 +112,11 @@ const list = asyncHandler(async (req, res) => {
 });
 
 const listOwn = asyncHandler(async (req, res) => {
-  const conditions = ['k.user_id = ?'];
+  const conditions = ['k.id_user = ?'];
   const params = [req.user.sub];
 
   if (req.query.status) {
-    conditions.push('k.status = ?');
+    conditions.push('k.status_kehadiran = ?');
     params.push(requireEnum(req.query.status, STATUSES, 'Status kehadiran'));
   }
 
@@ -133,11 +130,10 @@ const listOwn = asyncHandler(async (req, res) => {
 
   const [rows] = await pool.execute(
     `SELECT k.*, j.tanggal, j.shift, j.pos, j.status AS jadwal_status,
-            u.nama, u.username, c.nama AS dicatat_oleh_nama
+            u.nama, u.username
        FROM kehadiran k
-       JOIN jadwal_ronda j ON j.id = k.jadwal_id
-       JOIN users u ON u.id = k.user_id
-       LEFT JOIN users c ON c.id = k.dicatat_oleh
+       JOIN jadwal_ronda j ON j.id_jadwal = k.id_jadwal
+       JOIN users u ON u.id_user = k.id_user
       WHERE ${conditions.join(' AND ')}
       ORDER BY j.tanggal DESC, j.shift ASC`,
     params
@@ -150,18 +146,17 @@ const detail = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, 'ID kehadiran');
   const [rows] = await pool.execute(
     `SELECT k.*, j.tanggal, j.shift, j.pos, j.status AS jadwal_status,
-            u.nama, u.username, c.nama AS dicatat_oleh_nama
+            u.nama, u.username
        FROM kehadiran k
-       JOIN jadwal_ronda j ON j.id = k.jadwal_id
-       JOIN users u ON u.id = k.user_id
-       LEFT JOIN users c ON c.id = k.dicatat_oleh
-      WHERE k.id = ? LIMIT 1`,
+       JOIN jadwal_ronda j ON j.id_jadwal = k.id_jadwal
+       JOIN users u ON u.id_user = k.id_user
+      WHERE k.id_kehadiran = ? LIMIT 1`,
     [id]
   );
   const row = rows[0];
   if (!row) throw new HttpError(404, 'Data kehadiran tidak ditemukan.');
 
-  if (req.user.role !== 'ketua_rt' && Number(row.user_id) !== Number(req.user.sub)) {
+  if (req.user.role !== 'ketua_rt' && Number(row.id_user) !== Number(req.user.sub)) {
     throw new HttpError(403, 'Anda tidak berhak melihat data kehadiran ini.');
   }
 
@@ -184,7 +179,7 @@ const byJadwal = asyncHandler(async (req, res) => {
       status: 'ok',
       data: {
         jadwal: {
-          id: jadwal.id,
+          id: jadwal.id_jadwal,
           tanggal: dateOnly(jadwal.tanggal),
           shift: jadwal.shift,
           pos: jadwal.pos,
@@ -196,46 +191,43 @@ const byJadwal = asyncHandler(async (req, res) => {
   }
 
   const [users] = await pool.query(
-    `SELECT id, nama, username
+    `SELECT id_user, nama, username
        FROM users
-      WHERE id IN (?)
+      WHERE id_user IN (?)
       ORDER BY nama ASC`,
     [pesertaIds]
   );
 
   const [kehadiranRows] = await pool.execute(
-    `SELECT k.*, c.nama AS dicatat_oleh_nama
+    `SELECT k.*
        FROM kehadiran k
-       LEFT JOIN users c ON c.id = k.dicatat_oleh
-      WHERE k.jadwal_id = ?`,
+      WHERE k.id_jadwal = ?`,
     [jadwalId]
   );
   const kehadiranMap = new Map(
-    kehadiranRows.map((row) => [Number(row.user_id), row])
+    kehadiranRows.map((row) => [Number(row.id_user), row])
   );
 
   return res.json({
     status: 'ok',
     data: {
       jadwal: {
-        id: jadwal.id,
+        id: jadwal.id_jadwal,
         tanggal: dateOnly(jadwal.tanggal),
         shift: jadwal.shift,
         pos: jadwal.pos,
         status: jadwal.status,
       },
       peserta: users.map((user) => {
-        const row = kehadiranMap.get(Number(user.id));
+        const row = kehadiranMap.get(Number(user.id_user));
         return {
-          userId: user.id,
+          userId: user.id_user,
           nama: user.nama,
           username: user.username,
-          kehadiranId: row ? row.id : null,
-          status: row ? row.status : null,
-          statusLabel: row ? STATUS_LABELS[row.status] || row.status : 'Belum dicatat',
-          catatan: row ? row.catatan : null,
-          dicatatOleh: row ? row.dicatat_oleh : null,
-          dicatatOlehNama: row ? row.dicatat_oleh_nama : null,
+          kehadiranId: row ? row.id_kehadiran : null,
+          status: row ? row.status_kehadiran : null,
+          statusLabel: row ? STATUS_LABELS[row.status_kehadiran] || row.status_kehadiran : 'Belum dicatat',
+          waktuPencatatan: row ? dateTime(row.waktu_pencatatan) : null,
           createdAt: row ? dateTime(row.created_at) : null,
           updatedAt: row ? dateTime(row.updated_at) : null,
         };
@@ -246,10 +238,13 @@ const byJadwal = asyncHandler(async (req, res) => {
 
 const create = asyncHandler(async (req, res) => {
   const body = req.body || {};
-  const jadwalId = parseId(body.jadwalId ?? body.jadwal_id, 'ID jadwal');
-  const userId = parseId(body.userId ?? body.user_id, 'ID warga');
-  const status = requireEnum(body.status, STATUSES, 'Status kehadiran');
-  const catatan = optionalText(body.catatan, 'Catatan', { max: 255 }) || null;
+  const jadwalId = parseId(body.jadwalId ?? body.id_jadwal, 'ID jadwal');
+  const userId = parseId(body.userId ?? body.id_user, 'ID warga');
+  const status = requireEnum(
+    body.status ?? body.statusKehadiran ?? body.status_kehadiran,
+    STATUSES,
+    'Status kehadiran'
+  );
 
   const connection = await pool.getConnection();
   try {
@@ -260,7 +255,7 @@ const create = asyncHandler(async (req, res) => {
     ensureParticipant(jadwal, userId);
 
     const [existing] = await connection.execute(
-      'SELECT id FROM kehadiran WHERE jadwal_id = ? AND user_id = ? LIMIT 1',
+      'SELECT id_kehadiran FROM kehadiran WHERE id_jadwal = ? AND id_user = ? LIMIT 1',
       [jadwalId, userId]
     );
     if (existing.length > 0) {
@@ -271,16 +266,16 @@ const create = asyncHandler(async (req, res) => {
     }
 
     const [result] = await connection.execute(
-      `INSERT INTO kehadiran (jadwal_id, user_id, status, catatan, dicatat_oleh)
-       VALUES (?, ?, ?, ?, ?)`,
-      [jadwalId, userId, status, catatan, req.user.sub]
+      `INSERT INTO kehadiran (id_jadwal, id_user, status_kehadiran, waktu_pencatatan)
+       VALUES (?, ?, ?, NOW())`,
+      [jadwalId, userId, status]
     );
 
     await connection.commit();
     return res.status(201).json({
       status: 'ok',
       message: 'Kehadiran berhasil dicatat.',
-      data: { id: result.insertId, jadwalId, userId, status, catatan },
+      data: { id: result.insertId, jadwalId, userId, status },
     });
   } catch (error) {
     await connection.rollback();
@@ -299,32 +294,31 @@ const update = asyncHandler(async (req, res) => {
     await connection.beginTransaction();
 
     const [rows] = await connection.execute(
-      'SELECT * FROM kehadiran WHERE id = ? FOR UPDATE',
+      'SELECT * FROM kehadiran WHERE id_kehadiran = ? FOR UPDATE',
       [id]
     );
     const existing = rows[0];
     if (!existing) throw new HttpError(404, 'Data kehadiran tidak ditemukan.');
 
+    const statusInput =
+      body.status ?? body.statusKehadiran ?? body.status_kehadiran;
     const status =
-      body.status === undefined
-        ? existing.status
-        : requireEnum(body.status, STATUSES, 'Status kehadiran');
-    const catatan =
-      body.catatan === undefined
-        ? existing.catatan
-        : optionalText(body.catatan, 'Catatan', { max: 255 }) || null;
+      statusInput === undefined
+        ? existing.status_kehadiran
+        : requireEnum(statusInput, STATUSES, 'Status kehadiran');
 
     await connection.execute(
-      `UPDATE kehadiran SET status = ?, catatan = ?, dicatat_oleh = ?
-        WHERE id = ?`,
-      [status, catatan, req.user.sub, id]
+      `UPDATE kehadiran
+          SET status_kehadiran = ?, waktu_pencatatan = NOW()
+        WHERE id_kehadiran = ?`,
+      [status, id]
     );
 
     await connection.commit();
     return res.json({
       status: 'ok',
       message: 'Data kehadiran berhasil diperbarui.',
-      data: { id, status, catatan },
+      data: { id, status },
     });
   } catch (error) {
     await connection.rollback();
@@ -337,12 +331,12 @@ const update = asyncHandler(async (req, res) => {
 const remove = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, 'ID kehadiran');
   const [rows] = await pool.execute(
-    'SELECT id FROM kehadiran WHERE id = ? LIMIT 1',
+    'SELECT id_kehadiran FROM kehadiran WHERE id_kehadiran = ? LIMIT 1',
     [id]
   );
   if (!rows[0]) throw new HttpError(404, 'Data kehadiran tidak ditemukan.');
 
-  await pool.execute('DELETE FROM kehadiran WHERE id = ?', [id]);
+  await pool.execute('DELETE FROM kehadiran WHERE id_kehadiran = ?', [id]);
   return res.json({
     status: 'ok',
     message: 'Data kehadiran berhasil dihapus.',

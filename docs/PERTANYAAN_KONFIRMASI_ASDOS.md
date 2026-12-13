@@ -68,10 +68,12 @@ langsung menyetujui atau mengoreksi.
     terdaftar.)
 
 11. **Penghapusan warga.** Jika warga punya riwayat, saat ini hanya
-    dinonaktifkan (`is_active = 0`, `deleted_at` diisi) agar riwayat dan rekap
-    tidak hilang; hapus permanen hanya jika belum punya riwayat. Apakah boleh?
-    Apakah warga nonaktif harus tetap tampil di daftar (dengan penanda), tetap
-    muncul di jadwal/rekap lama, dan perlu fitur mengaktifkan kembali?
+    dinonaktifkan (`aktif = 0`) agar riwayat dan rekap tidak hilang; hapus
+    permanen hanya jika belum punya riwayat. Ini mengikuti langkah 8 SRS
+    3.2.2 ("menghapus atau menonaktifkan data sesuai keterkaitannya dengan
+    riwayat ronda"). Apakah boleh? Apakah warga nonaktif harus tetap tampil
+    di daftar (dengan penanda), tetap muncul di jadwal/rekap lama, dan perlu
+    fitur mengaktifkan kembali?
 
 12. **Pembatalan tukar giliran.** Saat pengaju membatalkan, apakah baris
     pengajuan dihapus atau disimpan dengan status `dibatalkan`? (Saat ini
@@ -103,10 +105,14 @@ langsung menyetujui atau mengoreksi.
 
 ## C. Teknis dan Format
 
-18. **Penamaan kolom.** Kamus data SRS memakai `id_user`, `id_jadwal`,
-    `alamat_blok`, dan `nama_file_foto`; implementasi memakai `id`, `user_id`,
-    `jadwal_id`, `alamat`, dan `foto_nama`. Apakah harus sama persis dengan
-    kamus data, atau penamaan teknis bebas selama maknanya sama?
+18. **Penamaan kolom.** Implementasi kini memakai nama kamus data SRS persis
+    (`id_user`, `id_jadwal`, `id_kehadiran`, `alamat_blok`, `aktif`,
+    `status_kehadiran`, `waktu_pencatatan`, `id_tukar`, `status_pengajuan`,
+    `id_catatan`, `nama_file_foto`). Kolom tambahan di luar kamus hanya:
+    `jadwal_ronda.pos` (FR-JDW-01), `jadwal_ronda.peserta_ids`
+    (FR-JDW-01/03, FR-TKG-06), dan kolom teknis sesi `refresh_token_hash`,
+    `refresh_token_expires_at`, `session_version` (FR-AUTH-05/06). Apakah
+    tambahan ini dapat diterima?
 
 19. **Zona waktu dan format tanggal.** Semua waktu memakai WIB (UTC+7); tanggal
     `YYYY-MM-DD`; tanggal + jam `YYYY-MM-DD HH:mm:ss`. Apakah setuju?

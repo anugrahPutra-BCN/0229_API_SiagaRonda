@@ -11,14 +11,13 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9._]{3,50}$/;
 
 function serialize(row) {
   return {
-    id: row.id,
+    id: row.id_user,
     nama: row.nama,
     username: row.username,
     noHp: row.no_hp,
-    alamat: row.alamat,
+    alamat: row.alamat_blok,
     role: row.role,
-    isActive: row.is_active === 1,
-    deletedAt: dateTime(row.deleted_at),
+    isActive: Number(row.aktif) === 1,
     createdAt: dateTime(row.created_at),
     updatedAt: dateTime(row.updated_at),
   };
@@ -47,9 +46,9 @@ function validatePassword(value, label = 'Kata sandi') {
 
 async function ensureUsernameAvailable(connection, username, excludeId = null) {
   const params = [username];
-  let sql = 'SELECT id FROM users WHERE username = ?';
+  let sql = 'SELECT id_user FROM users WHERE username = ?';
   if (excludeId) {
-    sql += ' AND id <> ?';
+    sql += ' AND id_user <> ?';
     params.push(excludeId);
   }
   const [rows] = await connection.execute(`${sql} LIMIT 1`, params);
@@ -65,19 +64,19 @@ const list = asyncHandler(async (req, res) => {
     req.query.includeInactive === 'true' ||
     req.query.status === 'nonaktif';
   const params = [];
-  let sql = `SELECT id, nama, username, no_hp, alamat, role, is_active,
-                    deleted_at, created_at, updated_at
+  let sql = `SELECT id_user, nama, username, no_hp, alamat_blok, role, aktif,
+                    created_at, updated_at
                FROM users
               WHERE role = 'warga'`;
 
   if (req.query.status === 'nonaktif') {
-    sql += ' AND is_active = 0';
+    sql += ' AND aktif = 0';
   } else if (!includeInactive) {
-    sql += ' AND is_active = 1';
+    sql += ' AND aktif = 1';
   }
 
   if (search) {
-    sql += ` AND (nama LIKE ? OR username LIKE ? OR no_hp LIKE ? OR alamat LIKE ?)`;
+    sql += ` AND (nama LIKE ? OR username LIKE ? OR no_hp LIKE ? OR alamat_blok LIKE ?)`;
     const keyword = `%${search}%`;
     params.push(keyword, keyword, keyword, keyword);
   }
@@ -90,9 +89,9 @@ const list = asyncHandler(async (req, res) => {
 const detail = asyncHandler(async (req, res) => {
   const id = parseId(req.params.id, 'ID warga');
   const [rows] = await pool.execute(
-    `SELECT id, nama, username, no_hp, alamat, role, is_active,
-            deleted_at, created_at, updated_at
-       FROM users WHERE id = ? AND role = 'warga' LIMIT 1`,
+    `SELECT id_user, nama, username, no_hp, alamat_blok, role, aktif,
+            created_at, updated_at
+       FROM users WHERE id_user = ? AND role = 'warga' LIMIT 1`,
     [id]
   );
   if (!rows[0]) throw new HttpError(404, 'Data warga tidak ditemukan.');
@@ -105,7 +104,11 @@ const create = asyncHandler(async (req, res) => {
   const username = validateUsername(body.username);
   const password = validatePassword(body.password, 'Kata sandi awal');
   const noHp = requireText(body.noHp ?? body.no_hp, 'No. HP', { max: 20 });
-  const alamat = requireText(body.alamat, 'Alamat', { max: 255 });
+  const alamat = requireText(
+    body.alamat ?? body.alamatBlok ?? body.alamat_blok,
+    'Alamat/blok',
+    { max: 150 }
+  );
 
   const connection = await pool.getConnection();
   try {
@@ -114,7 +117,7 @@ const create = asyncHandler(async (req, res) => {
 
     const hash = await bcrypt.hash(password, BCRYPT_COST);
     const [result] = await connection.execute(
-      `INSERT INTO users (nama, username, password_hash, no_hp, alamat, role)
+      `INSERT INTO users (nama, username, password_hash, no_hp, alamat_blok, role)
        VALUES (?, ?, ?, ?, ?, 'warga')`,
       [nama, username, hash, noHp, alamat]
     );
@@ -142,7 +145,7 @@ const update = asyncHandler(async (req, res) => {
     await connection.beginTransaction();
 
     const [rows] = await connection.execute(
-      `SELECT * FROM users WHERE id = ? AND role = 'warga' LIMIT 1`,
+      `SELECT * FROM users WHERE id_user = ? AND role = 'warga' LIMIT 1`,
       [id]
     );
     const existing = rows[0];
@@ -156,10 +159,12 @@ const update = asyncHandler(async (req, res) => {
       body.noHp === undefined && body.no_hp === undefined
         ? existing.no_hp
         : requireText(body.noHp ?? body.no_hp, 'No. HP', { max: 20 });
+    const alamatInput =
+      body.alamat ?? body.alamatBlok ?? body.alamat_blok;
     const alamat =
-      body.alamat === undefined
-        ? existing.alamat
-        : requireText(body.alamat, 'Alamat', { max: 255 });
+      alamatInput === undefined
+        ? existing.alamat_blok
+        : requireText(alamatInput, 'Alamat/blok', { max: 150 });
 
     let username = existing.username;
     if (body.username !== undefined) {
@@ -179,8 +184,8 @@ const update = asyncHandler(async (req, res) => {
 
     await connection.execute(
       `UPDATE users
-          SET nama = ?, username = ?, password_hash = ?, no_hp = ?, alamat = ?
-        WHERE id = ?`,
+          SET nama = ?, username = ?, password_hash = ?, no_hp = ?, alamat_blok = ?
+        WHERE id_user = ?`,
       [nama, username, passwordHash, noHp, alamat, id]
     );
 
@@ -190,7 +195,7 @@ const update = asyncHandler(async (req, res) => {
             SET refresh_token_hash = NULL,
                 refresh_token_expires_at = NULL,
                 session_version = session_version + 1
-          WHERE id = ?`,
+          WHERE id_user = ?`,
         [id]
       );
     }
@@ -219,7 +224,7 @@ const remove = asyncHandler(async (req, res) => {
     await connection.beginTransaction();
 
     const [rows] = await connection.execute(
-      `SELECT id, nama FROM users WHERE id = ? AND role = 'warga' LIMIT 1`,
+      `SELECT id_user, nama FROM users WHERE id_user = ? AND role = 'warga' LIMIT 1`,
       [id]
     );
     const user = rows[0];
@@ -227,7 +232,7 @@ const remove = asyncHandler(async (req, res) => {
 
     const today = todayWib();
     const [jadwalRows] = await connection.execute(
-      `SELECT id, tanggal, status, peserta_ids FROM jadwal_ronda`
+      `SELECT id_jadwal, tanggal, status, peserta_ids FROM jadwal_ronda`
     );
     const jadwalWarga = jadwalRows.filter((row) =>
       parsePesertaIds(row.peserta_ids).includes(id)
@@ -245,9 +250,9 @@ const remove = asyncHandler(async (req, res) => {
 
     const [history] = await connection.execute(
       `SELECT
-         (SELECT COUNT(*) FROM kehadiran WHERE user_id = ?) AS kehadiran,
-         (SELECT COUNT(*) FROM tukar_giliran WHERE pengaju_id = ? OR pengganti_id = ?) AS tukar,
-         (SELECT COUNT(*) FROM catatan_kejadian WHERE user_id = ?) AS catatan`,
+         (SELECT COUNT(*) FROM kehadiran WHERE id_user = ?) AS kehadiran,
+         (SELECT COUNT(*) FROM tukar_giliran WHERE id_pengaju = ? OR id_pengganti = ?) AS tukar,
+         (SELECT COUNT(*) FROM catatan_kejadian WHERE id_user = ?) AS catatan`,
       [id, id, id, id]
     );
 
@@ -260,7 +265,7 @@ const remove = asyncHandler(async (req, res) => {
           SET refresh_token_hash = NULL,
               refresh_token_expires_at = NULL,
               session_version = session_version + 1
-        WHERE id = ?`,
+        WHERE id_user = ?`,
       [id]
     );
 
@@ -268,20 +273,20 @@ const remove = asyncHandler(async (req, res) => {
     // setelah warga dihapus/dinonaktifkan.
     await connection.execute(
       `UPDATE tukar_giliran
-          SET status = 'ditolak', diputuskan_oleh = ?, diputuskan_at = NOW()
-        WHERE (pengaju_id = ? OR pengganti_id = ?) AND status = 'menunggu'`,
-      [req.user.sub, id, id]
+          SET status_pengajuan = 'ditolak'
+        WHERE (id_pengaju = ? OR id_pengganti = ?) AND status_pengajuan = 'menunggu'`,
+      [id, id]
     );
 
     let mode = 'hard';
     if (totalHistory > 0) {
       mode = 'soft';
       await connection.execute(
-        `UPDATE users SET is_active = 0, deleted_at = NOW() WHERE id = ?`,
+        `UPDATE users SET aktif = 0 WHERE id_user = ?`,
         [id]
       );
     } else {
-      await connection.execute('DELETE FROM users WHERE id = ?', [id]);
+      await connection.execute('DELETE FROM users WHERE id_user = ?', [id]);
     }
 
     await connection.commit();

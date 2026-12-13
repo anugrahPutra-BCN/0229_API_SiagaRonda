@@ -9,6 +9,10 @@ Daftar endpoint lengkap ada di [`../README.md`](../README.md).
 - **Autentikasi:** `Authorization: Bearer <accessToken>`.
 - **Tanggal:** `YYYY-MM-DD`. **Tanggal + jam:** `YYYY-MM-DD HH:mm:ss` (WIB).
 - **Zona waktu:** seluruh waktu memakai WIB (UTC+7).
+- **Path:** mengikuti SRS B.5. Server melayani kedua bentuk — tanpa prefix
+  (`/auth/login`, `/tukar-giliran`, dst.) persis SRS dan dengan prefix `/api`
+  (`/api/auth/login`, dst.) untuk kompatibilitas klien yang sudah ada. Dokumen
+  ini memakai bentuk `/api/...`; bentuk tanpa prefix berperilaku identik.
 - **Sesi:** access token 15 menit, refresh token 7 hari. Setiap request
   terautentikasi juga mencocokkan versi sesi di database, sehingga token dari
   sesi yang sudah di-refresh/di-logout langsung dibalas `401`.
@@ -186,7 +190,6 @@ Response `200`:
       "alamat": "Blok A No. 1",
       "role": "warga",
       "isActive": true,
-      "deletedAt": null,
       "createdAt": "2026-12-06 14:00:00",
       "updatedAt": "2026-12-06 14:00:00"
     }
@@ -257,8 +260,6 @@ Response `201`:
     "shiftLabel": "Shift 1 (21.00–24.00)",
     "pos": "Pos Utama",
     "status": "terjadwal",
-    "createdBy": 1,
-    "createdByName": "Ketua RT",
     "peserta": [
       { "userId": 2, "nama": "Budi Santoso", "username": "warga01", "noHp": "081200000002" },
       { "userId": 4, "nama": "Agus Wijaya", "username": "warga03", "noHp": "081200000004" }
@@ -302,8 +303,7 @@ Status yang dipakai: `hadir`, `izin`, `sakit`, `tidak_hadir`.
 {
   "jadwalId": 1,
   "userId": 2,
-  "status": "hadir",
-  "catatan": "Tepat waktu"
+  "status": "hadir"
 }
 ```
 
@@ -313,7 +313,7 @@ Response `201`:
 {
   "status": "ok",
   "message": "Kehadiran berhasil dicatat.",
-  "data": { "id": 1, "jadwalId": 1, "userId": 2, "status": "hadir", "catatan": "Tepat waktu" }
+  "data": { "id": 1, "jadwalId": 1, "userId": 2, "status": "hadir" }
 }
 ```
 
@@ -335,9 +335,7 @@ Menampilkan seluruh peserta sebuah jadwal. Peserta yang belum dicatat memiliki
         "kehadiranId": 1,
         "status": "hadir",
         "statusLabel": "Hadir",
-        "catatan": "Tepat waktu",
-        "dicatatOleh": 1,
-        "dicatatOlehNama": "Ketua RT",
+        "waktuPencatatan": "2026-12-10 23:00:00",
         "createdAt": "2026-12-10 23:00:00",
         "updatedAt": "2026-12-10 23:00:00"
       }
@@ -356,13 +354,14 @@ Query opsional: `jadwalId`, `userId`, `status`, `tanggal`, `periode`, `search`.
 
 ### `PUT /api/kehadiran/:id` / `DELETE /api/kehadiran/:id` (Ketua RT)
 
-`PUT` menerima `status` dan/atau `catatan`.
+`PUT` menerima `status` (dan selalu memperbarui `waktu_pencatatan` di database,
+sesuai SRS B.4.1.3).
 
 ---
 
 ## 5. Tukar Giliran
 
-### `GET /api/tukar`
+### `GET /api/tukar-giliran`
 
 - Ketua RT: seluruh pengajuan.
 - Warga: pengajuan yang dibuat dan yang ditujukan kepadanya.
@@ -378,9 +377,6 @@ Contoh item response:
   "penggantiId": 4,
   "alasan": "Ada acara keluarga",
   "status": "menunggu",
-  "diputuskanOleh": null,
-  "diputuskanOlehNama": null,
-  "diputuskanAt": null,
   "jadwal": { "id": 1, "tanggal": "2026-12-10", "shift": "shift_1", "pos": "Pos Utama", "status": "terjadwal" },
   "pengaju": { "id": 2, "nama": "Budi Santoso", "username": "warga01" },
   "pengganti": { "id": 4, "nama": "Agus Wijaya", "username": "warga03" },
@@ -389,7 +385,7 @@ Contoh item response:
 }
 ```
 
-### `GET /api/tukar/kandidat/:jadwalId`
+### `GET /api/tukar-giliran/kandidat/:jadwalId`
 
 Daftar warga aktif yang tidak sedang bertugas pada tanggal + shift yang sama
 dan bukan pengaju. Dipakai untuk mengisi pilihan calon pengganti.
@@ -400,37 +396,47 @@ dan bukan pengaju. Dipakai untuk mengisi pilihan calon pengganti.
   "data": {
     "jadwal": { "id": 1, "tanggal": "2026-12-10", "shift": "shift_1" },
     "kandidat": [
-      { "id": 3, "nama": "Siti Aminah", "username": "warga02", "no_hp": "081200000003" }
+      { "id": 3, "nama": "Siti Aminah", "username": "warga02", "noHp": "081200000003" }
     ]
   }
 }
 ```
 
-### `POST /api/tukar` (Warga)
+### `POST /api/tukar-giliran` (Warga)
 
 ```json
 { "jadwalId": 1, "penggantiId": 3, "alasan": "Ada acara keluarga" }
 ```
 
-### `PUT /api/tukar/:id` (Warga pengaju, status masih `menunggu`)
+### `PUT /api/tukar-giliran/:id` (Warga pengaju, status masih `menunggu`)
 
 ```json
 { "penggantiId": 5, "alasan": "Alasan diperbarui" }
 ```
 
-### `DELETE /api/tukar/:id` (Warga pengaju, status masih `menunggu`)
+### `DELETE /api/tukar-giliran/:id` (Warga pengaju, status masih `menunggu`)
 
 Membatalkan pengajuan (baris dihapus).
 
-### `POST /api/tukar/:id/setujui` (Calon pengganti)
+### `PUT /api/tukar-giliran/:id/keputusan` (Calon pengganti)
 
-Dalam satu transaksi: penugasan pengaju diganti pengganti, kehadiran
-disesuaikan, status pengajuan menjadi `disetujui`, dan pengajuan lain untuk
-jadwal yang sama otomatis ditolak.
+Sesuai SRS B.5 no. 21. Body:
 
-### `POST /api/tukar/:id/tolak` (Calon pengganti)
+```json
+{ "keputusan": "disetujui" }
+```
 
-Body opsional: `{ "catatan": "Alasan penolakan" }`.
+- `disetujui`: dalam satu transaksi penugasan pengaju diganti pengganti,
+  kehadiran disesuaikan, status pengajuan menjadi `disetujui`, dan pengajuan
+  lain untuk jadwal yang sama otomatis ditolak (FR-TKG-06).
+- `ditolak`: status pengajuan menjadi `ditolak`, jadwal tidak berubah.
+  Body boleh disertai `{ "catatan": "Alasan penolakan" }` opsional (ditambahkan
+  ke teks alasan).
+- Nilai `keputusan` lain dibalas `400`. Hanya calon pengganti yang boleh
+  memanggil endpoint ini (`403` untuk orang lain, termasuk Ketua RT).
+
+> Alias kompatibilitas: `POST /api/tukar/:id/setujui` dan
+> `POST /api/tukar/:id/tolak` tetap dilayani dengan perilaku yang sama.
 
 ---
 
@@ -541,8 +547,7 @@ Rincian setiap penugasan:
       "userId": 2,
       "nama": "Budi Santoso",
       "username": "warga01",
-      "statusKehadiran": "hadir",
-      "catatan": "Tepat waktu"
+      "statusKehadiran": "hadir"
     }
   ]
 }

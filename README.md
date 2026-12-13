@@ -144,6 +144,10 @@ curl http://localhost:3000/health/db
 Semua endpoint selain auth dan health memerlukan header
 `Authorization: Bearer <accessToken>`.
 
+> Nama path mengikuti SRS B.5. Server juga melayani path yang sama **tanpa**
+> prefix `/api` (mis. `POST /auth/login`, `PUT /tukar-giliran/:id/keputusan`)
+> persis seperti tertulis di SRS; tabel di bawah memakai bentuk `/api/...`.
+
 ### Auth
 
 | Method | Endpoint | Akses | Keterangan |
@@ -190,14 +194,13 @@ Semua endpoint selain auth dan health memerlukan header
 
 | Method | Endpoint | Akses | Keterangan |
 |---|---|---|---|
-| GET | `/api/tukar?status=&peran=&jadwalId=&periode=&search=` | Login | Daftar sesuai hak akses |
-| GET | `/api/tukar/kandidat/:jadwalId` | Login | Calon pengganti yang tidak bentrok |
-| GET | `/api/tukar/:id` | Login | Detail pengajuan |
-| POST | `/api/tukar` | Warga | Ajukan tukar giliran |
-| PUT | `/api/tukar/:id` | Warga pengaju | Ubah pengajuan selama menunggu |
-| DELETE | `/api/tukar/:id` | Warga pengaju | Batalkan pengajuan |
-| POST | `/api/tukar/:id/setujui` | Calon pengganti | Setujui + pindahkan penugasan |
-| POST | `/api/tukar/:id/tolak` | Calon pengganti | Tolak pengajuan |
+| GET | `/api/tukar-giliran?status=&peran=&jadwalId=&periode=&search=` | Login | Daftar sesuai hak akses |
+| GET | `/api/tukar-giliran/kandidat/:jadwalId` | Login | Calon pengganti yang tidak bentrok |
+| GET | `/api/tukar-giliran/:id` | Login | Detail pengajuan |
+| POST | `/api/tukar-giliran` | Warga | Ajukan tukar giliran |
+| PUT | `/api/tukar-giliran/:id` | Warga pengaju | Ubah pengajuan selama menunggu |
+| DELETE | `/api/tukar-giliran/:id` | Warga pengaju | Batalkan pengajuan |
+| PUT | `/api/tukar-giliran/:id/keputusan` | Calon pengganti | Body `{keputusan: disetujui/ditolak}`; setujui memindahkan penugasan |
 
 ### Catatan Kejadian
 
@@ -235,7 +238,7 @@ Semua endpoint selain auth dan health memerlukan header
 | Persetujuan tukar giliran | Dilakukan **calon pengganti**; Ketua RT hanya memantau (FR-TKG-05/08) |
 | Pembatalan tukar | Baris pengajuan dihapus selama status `menunggu` (FR-TKG-04) |
 | Status kehadiran | `hadir`, `izin`, `sakit`, `tidak_hadir` (SRS tidak merinci nilai) |
-| Hapus warga | Ditolak bila masih punya jadwal mendatang; jika punya riwayat, dinonaktifkan (`is_active=0`) |
+| Hapus warga | Ditolak bila masih punya jadwal mendatang; jika punya riwayat, dinonaktifkan (`aktif=0`) |
 | Foto catatan | Hanya nama berkas disimpan di database; foto tetap di perangkat |
 | Zona waktu | Seluruh tanggal/jam memakai WIB (UTC+7) |
 

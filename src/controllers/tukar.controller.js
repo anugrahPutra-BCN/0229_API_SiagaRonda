@@ -9,18 +9,15 @@ const STATUSES = ['menunggu', 'disetujui', 'ditolak'];
 
 function serialize(row) {
   return {
-    id: row.id,
-    jadwalId: row.jadwal_id,
-    pengajuId: row.pengaju_id,
-    penggantiId: row.pengganti_id,
+    id: row.id_tukar,
+    jadwalId: row.id_jadwal,
+    pengajuId: row.id_pengaju,
+    penggantiId: row.id_pengganti,
     alasan: row.alasan,
-    status: row.status,
-    diputuskanOleh: row.diputuskan_oleh,
-    diputuskanOlehNama: row.diputuskan_oleh_nama || null,
-    diputuskanAt: dateTime(row.diputuskan_at),
+    status: row.status_pengajuan,
     jadwal: row.tanggal
       ? {
-          id: row.jadwal_id,
+          id: row.id_jadwal,
           tanggal: dateOnly(row.tanggal),
           shift: row.shift,
           pos: row.pos,
@@ -28,11 +25,11 @@ function serialize(row) {
         }
       : null,
     pengaju: row.pengaju_nama
-      ? { id: row.pengaju_id, nama: row.pengaju_nama, username: row.pengaju_username }
+      ? { id: row.id_pengaju, nama: row.pengaju_nama, username: row.pengaju_username }
       : null,
     pengganti: row.pengganti_nama
       ? {
-          id: row.pengganti_id,
+          id: row.id_pengganti,
           nama: row.pengganti_nama,
           username: row.pengganti_username,
         }
@@ -44,17 +41,15 @@ function serialize(row) {
 
 const BASE_SELECT = `SELECT t.*, j.tanggal, j.shift, j.pos, j.status AS jadwal_status,
                             p.nama AS pengaju_nama, p.username AS pengaju_username,
-                            g.nama AS pengganti_nama, g.username AS pengganti_username,
-                            d.nama AS diputuskan_oleh_nama
+                            g.nama AS pengganti_nama, g.username AS pengganti_username
                        FROM tukar_giliran t
-                       JOIN jadwal_ronda j ON j.id = t.jadwal_id
-                       JOIN users p ON p.id = t.pengaju_id
-                       JOIN users g ON g.id = t.pengganti_id
-                       LEFT JOIN users d ON d.id = t.diputuskan_oleh`;
+                       JOIN jadwal_ronda j ON j.id_jadwal = t.id_jadwal
+                       JOIN users p ON p.id_user = t.id_pengaju
+                       JOIN users g ON g.id_user = t.id_pengganti`;
 
 async function getRow(connection, id) {
   const [rows] = await connection.execute(
-    `${BASE_SELECT} WHERE t.id = ? LIMIT 1`,
+    `${BASE_SELECT} WHERE t.id_tukar = ? LIMIT 1`,
     [id]
   );
   return rows[0] || null;
@@ -62,8 +57,8 @@ async function getRow(connection, id) {
 
 async function getJadwal(connection, jadwalId, forUpdate = false) {
   const [rows] = await connection.execute(
-    `SELECT id, tanggal, shift, pos, status, peserta_ids
-       FROM jadwal_ronda WHERE id = ? LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`,
+    `SELECT id_jadwal, tanggal, shift, pos, status, peserta_ids
+       FROM jadwal_ronda WHERE id_jadwal = ? LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`,
     [jadwalId]
   );
   return rows[0] || null;
@@ -107,18 +102,18 @@ async function validatePengajuan(
   }
 
   const [penggantiRows] = await connection.execute(
-    `SELECT id, nama, role, is_active, deleted_at
-       FROM users WHERE id = ? LIMIT 1`,
+    `SELECT id_user, nama, role, aktif
+       FROM users WHERE id_user = ? LIMIT 1`,
     [penggantiId]
   );
   const pengganti = penggantiRows[0];
   if (!pengganti) throw new HttpError(404, 'Calon pengganti tidak ditemukan.');
-  if (pengganti.role !== 'warga' || pengganti.is_active !== 1 || pengganti.deleted_at !== null) {
+  if (pengganti.role !== 'warga' || Number(pengganti.aktif) !== 1) {
     throw new HttpError(400, 'Calon pengganti bukan warga aktif.');
   }
 
   const [conflictRows] = await connection.execute(
-    `SELECT id, peserta_ids FROM jadwal_ronda
+    `SELECT id_jadwal, peserta_ids FROM jadwal_ronda
       WHERE tanggal = ? AND shift = ?`,
     [tanggal, jadwal.shift]
   );
@@ -133,10 +128,10 @@ async function validatePengajuan(
   }
 
   const pendingSql = excludeId
-    ? `SELECT id FROM tukar_giliran
-        WHERE jadwal_id = ? AND pengaju_id = ? AND status = 'menunggu' AND id <> ?`
-    : `SELECT id FROM tukar_giliran
-        WHERE jadwal_id = ? AND pengaju_id = ? AND status = 'menunggu'`;
+    ? `SELECT id_tukar FROM tukar_giliran
+        WHERE id_jadwal = ? AND id_pengaju = ? AND status_pengajuan = 'menunggu' AND id_tukar <> ?`
+    : `SELECT id_tukar FROM tukar_giliran
+        WHERE id_jadwal = ? AND id_pengaju = ? AND status_pengajuan = 'menunggu'`;
   const [pending] = await connection.execute(
     pendingSql,
     excludeId ? [jadwalId, pengajuId, excludeId] : [jadwalId, pengajuId]
@@ -159,24 +154,24 @@ const list = asyncHandler(async (req, res) => {
   if (req.user.role === 'warga') {
     const peran = String(req.query.peran || '').trim();
     if (peran === 'diajukan') {
-      conditions.push('t.pengaju_id = ?');
+      conditions.push('t.id_pengaju = ?');
       params.push(req.user.sub);
     } else if (peran === 'diterima') {
-      conditions.push('t.pengganti_id = ?');
+      conditions.push('t.id_pengganti = ?');
       params.push(req.user.sub);
     } else {
-      conditions.push('(t.pengaju_id = ? OR t.pengganti_id = ?)');
+      conditions.push('(t.id_pengaju = ? OR t.id_pengganti = ?)');
       params.push(req.user.sub, req.user.sub);
     }
   }
 
   if (req.query.status) {
-    conditions.push('t.status = ?');
+    conditions.push('t.status_pengajuan = ?');
     params.push(requireEnum(req.query.status, STATUSES, 'Status pengajuan'));
   }
 
   if (req.query.jadwalId !== undefined) {
-    conditions.push('t.jadwal_id = ?');
+    conditions.push('t.id_jadwal = ?');
     params.push(parseId(req.query.jadwalId, 'ID jadwal'));
   }
 
@@ -191,7 +186,7 @@ const list = asyncHandler(async (req, res) => {
   const search = String(req.query.search || '').trim();
   if (search) {
     conditions.push(
-      `(p.nama LIKE ? OR g.nama LIKE ? OR t.status LIKE ?
+      `(p.nama LIKE ? OR g.nama LIKE ? OR t.status_pengajuan LIKE ?
         OR DATE_FORMAT(j.tanggal, '%Y-%m-%d') LIKE ?)`
     );
     const keyword = `%${search}%`;
@@ -213,8 +208,8 @@ const detail = asyncHandler(async (req, res) => {
 
   if (
     req.user.role !== 'ketua_rt' &&
-    Number(row.pengaju_id) !== Number(req.user.sub) &&
-    Number(row.pengganti_id) !== Number(req.user.sub)
+    Number(row.id_pengaju) !== Number(req.user.sub) &&
+    Number(row.id_pengganti) !== Number(req.user.sub)
   ) {
     throw new HttpError(403, 'Anda tidak berhak melihat pengajuan ini.');
   }
@@ -223,7 +218,7 @@ const detail = asyncHandler(async (req, res) => {
 });
 
 /**
- * GET /api/tukar/kandidat/:jadwalId
+ * GET /api/tukar-giliran/kandidat/:jadwalId
  * Daftar warga yang dapat menjadi calon pengganti untuk sebuah jadwal.
  */
 const kandidat = asyncHandler(async (req, res) => {
@@ -242,12 +237,11 @@ const kandidat = asyncHandler(async (req, res) => {
   const tanggal = dateOnly(jadwal.tanggal);
 
   const [wargaRows] = await pool.execute(
-    `SELECT u.id, u.nama, u.username, u.no_hp
+    `SELECT u.id_user, u.nama, u.username, u.no_hp
        FROM users u
       WHERE u.role = 'warga'
-        AND u.is_active = 1
-        AND u.deleted_at IS NULL
-        AND u.id <> ?
+        AND u.aktif = 1
+        AND u.id_user <> ?
       ORDER BY u.nama ASC`,
     [req.user.sub]
   );
@@ -262,13 +256,20 @@ const kandidat = asyncHandler(async (req, res) => {
     for (const userId of parsePesertaIds(row.peserta_ids)) occupied.add(userId);
   }
 
-  const rows = wargaRows.filter((user) => !occupied.has(Number(user.id)));
+  const rows = wargaRows
+    .filter((user) => !occupied.has(Number(user.id_user)))
+    .map((user) => ({
+      id: user.id_user,
+      nama: user.nama,
+      username: user.username,
+      noHp: user.no_hp,
+    }));
 
   return res.json({
     status: 'ok',
     data: {
       jadwal: {
-        id: jadwal.id,
+        id: jadwal.id_jadwal,
         tanggal,
         shift: jadwal.shift,
       },
@@ -279,9 +280,9 @@ const kandidat = asyncHandler(async (req, res) => {
 
 const create = asyncHandler(async (req, res) => {
   const body = req.body || {};
-  const jadwalId = parseId(body.jadwalId ?? body.jadwal_id, 'ID jadwal');
+  const jadwalId = parseId(body.jadwalId ?? body.id_jadwal, 'ID jadwal');
   const penggantiId = parseId(
-    body.penggantiId ?? body.pengganti_id,
+    body.penggantiId ?? body.id_pengganti,
     'ID calon pengganti'
   );
 
@@ -297,7 +298,7 @@ const create = asyncHandler(async (req, res) => {
     });
 
     const [result] = await connection.execute(
-      `INSERT INTO tukar_giliran (jadwal_id, pengaju_id, pengganti_id, alasan, status)
+      `INSERT INTO tukar_giliran (id_jadwal, id_pengaju, id_pengganti, alasan, status_pengajuan)
        VALUES (?, ?, ?, ?, 'menunggu')`,
       [jadwalId, req.user.sub, penggantiId, alasan]
     );
@@ -327,16 +328,16 @@ const update = asyncHandler(async (req, res) => {
     await connection.beginTransaction();
 
     const [rows] = await connection.execute(
-      'SELECT * FROM tukar_giliran WHERE id = ? FOR UPDATE',
+      'SELECT * FROM tukar_giliran WHERE id_tukar = ? FOR UPDATE',
       [id]
     );
     const existing = rows[0];
     if (!existing) throw new HttpError(404, 'Pengajuan tukar giliran tidak ditemukan.');
 
-    if (Number(existing.pengaju_id) !== Number(req.user.sub)) {
+    if (Number(existing.id_pengaju) !== Number(req.user.sub)) {
       throw new HttpError(403, 'Hanya pengaju yang dapat mengubah pengajuan ini.');
     }
-    if (existing.status !== 'menunggu') {
+    if (existing.status_pengajuan !== 'menunggu') {
       throw new HttpError(
         409,
         'Pengajuan yang sudah diputuskan tidak dapat diubah.'
@@ -344,15 +345,15 @@ const update = asyncHandler(async (req, res) => {
     }
 
     const penggantiId =
-      body.penggantiId === undefined && body.pengganti_id === undefined
-        ? existing.pengganti_id
-        : parseId(body.penggantiId ?? body.pengganti_id, 'ID calon pengganti');
+      body.penggantiId === undefined && body.id_pengganti === undefined
+        ? existing.id_pengganti
+        : parseId(body.penggantiId ?? body.id_pengganti, 'ID calon pengganti');
     const alasan =
       body.alasan === undefined ? existing.alasan : body.alasan;
 
     const validated = await validatePengajuan(connection, {
-      jadwalId: existing.jadwal_id,
-      pengajuId: existing.pengaju_id,
+      jadwalId: existing.id_jadwal,
+      pengajuId: existing.id_pengaju,
       penggantiId,
       alasan,
       excludeId: id,
@@ -360,8 +361,8 @@ const update = asyncHandler(async (req, res) => {
 
     await connection.execute(
       `UPDATE tukar_giliran
-          SET pengganti_id = ?, alasan = ?
-        WHERE id = ?`,
+          SET id_pengganti = ?, alasan = ?
+        WHERE id_tukar = ?`,
       [penggantiId, validated.alasan, id]
     );
 
@@ -389,26 +390,26 @@ const remove = asyncHandler(async (req, res) => {
     await connection.beginTransaction();
 
     const [rows] = await connection.execute(
-      'SELECT * FROM tukar_giliran WHERE id = ? FOR UPDATE',
+      'SELECT * FROM tukar_giliran WHERE id_tukar = ? FOR UPDATE',
       [id]
     );
     const existing = rows[0];
     if (!existing) throw new HttpError(404, 'Pengajuan tukar giliran tidak ditemukan.');
 
-    if (Number(existing.pengaju_id) !== Number(req.user.sub)) {
+    if (Number(existing.id_pengaju) !== Number(req.user.sub)) {
       throw new HttpError(
         403,
         'Hanya pengaju yang dapat membatalkan pengajuan ini.'
       );
     }
-    if (existing.status !== 'menunggu') {
+    if (existing.status_pengajuan !== 'menunggu') {
       throw new HttpError(
         409,
         'Pengajuan yang sudah diputuskan tidak dapat dibatalkan.'
       );
     }
 
-    await connection.execute('DELETE FROM tukar_giliran WHERE id = ?', [id]);
+    await connection.execute('DELETE FROM tukar_giliran WHERE id_tukar = ?', [id]);
     await connection.commit();
 
     return res.json({
@@ -431,23 +432,23 @@ const setujui = asyncHandler(async (req, res) => {
     await connection.beginTransaction();
 
     const [rows] = await connection.execute(
-      'SELECT * FROM tukar_giliran WHERE id = ? FOR UPDATE',
+      'SELECT * FROM tukar_giliran WHERE id_tukar = ? FOR UPDATE',
       [id]
     );
     const pengajuan = rows[0];
     if (!pengajuan) throw new HttpError(404, 'Pengajuan tukar giliran tidak ditemukan.');
 
-    if (Number(pengajuan.pengganti_id) !== Number(req.user.sub)) {
+    if (Number(pengajuan.id_pengganti) !== Number(req.user.sub)) {
       throw new HttpError(
         403,
         'Hanya calon pengganti yang dapat menyetujui pengajuan ini.'
       );
     }
-    if (pengajuan.status !== 'menunggu') {
+    if (pengajuan.status_pengajuan !== 'menunggu') {
       throw new HttpError(409, 'Pengajuan ini sudah diputuskan sebelumnya.');
     }
 
-    const jadwal = await getJadwal(connection, pengajuan.jadwal_id, true);
+    const jadwal = await getJadwal(connection, pengajuan.id_jadwal, true);
     if (!jadwal) throw new HttpError(404, 'Jadwal ronda tidak ditemukan.');
 
     const tanggal = dateOnly(jadwal.tanggal);
@@ -459,8 +460,8 @@ const setujui = asyncHandler(async (req, res) => {
     }
 
     const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
-    const pengajuId = Number(pengajuan.pengaju_id);
-    const penggantiId = Number(pengajuan.pengganti_id);
+    const pengajuId = Number(pengajuan.id_pengaju);
+    const penggantiId = Number(pengajuan.id_pengganti);
 
     if (!pesertaIds.includes(pengajuId)) {
       throw new HttpError(
@@ -473,9 +474,9 @@ const setujui = asyncHandler(async (req, res) => {
     }
 
     const [conflictRows] = await connection.execute(
-      `SELECT id, peserta_ids FROM jadwal_ronda
-        WHERE tanggal = ? AND shift = ? AND id <> ?`,
-      [tanggal, jadwal.shift, jadwal.id]
+      `SELECT id_jadwal, peserta_ids FROM jadwal_ronda
+        WHERE tanggal = ? AND shift = ? AND id_jadwal <> ?`,
+      [tanggal, jadwal.shift, jadwal.id_jadwal]
     );
     const conflict = conflictRows.some((row) =>
       parsePesertaIds(row.peserta_ids).includes(penggantiId)
@@ -492,40 +493,40 @@ const setujui = asyncHandler(async (req, res) => {
       userId === pengajuId ? penggantiId : userId
     );
     await connection.execute(
-      'UPDATE jadwal_ronda SET peserta_ids = ? WHERE id = ?',
-      [toJsonPeserta(updatedIds), jadwal.id]
+      'UPDATE jadwal_ronda SET peserta_ids = ? WHERE id_jadwal = ?',
+      [toJsonPeserta(updatedIds), jadwal.id_jadwal]
     );
 
     // Sesuaikan data kehadiran terkait.
     const [attendancePengganti] = await connection.execute(
-      'SELECT id FROM kehadiran WHERE jadwal_id = ? AND user_id = ? LIMIT 1',
-      [jadwal.id, penggantiId]
+      'SELECT id_kehadiran FROM kehadiran WHERE id_jadwal = ? AND id_user = ? LIMIT 1',
+      [jadwal.id_jadwal, penggantiId]
     );
     if (attendancePengganti.length > 0) {
       await connection.execute(
-        'DELETE FROM kehadiran WHERE jadwal_id = ? AND user_id = ?',
-        [jadwal.id, pengajuId]
+        'DELETE FROM kehadiran WHERE id_jadwal = ? AND id_user = ?',
+        [jadwal.id_jadwal, pengajuId]
       );
     } else {
       await connection.execute(
-        'UPDATE kehadiran SET user_id = ? WHERE jadwal_id = ? AND user_id = ?',
-        [penggantiId, jadwal.id, pengajuId]
+        'UPDATE kehadiran SET id_user = ? WHERE id_jadwal = ? AND id_user = ?',
+        [penggantiId, jadwal.id_jadwal, pengajuId]
       );
     }
 
     await connection.execute(
       `UPDATE tukar_giliran
-          SET status = 'disetujui', diputuskan_oleh = ?, diputuskan_at = NOW()
-        WHERE id = ?`,
-      [req.user.sub, id]
+          SET status_pengajuan = 'disetujui'
+        WHERE id_tukar = ?`,
+      [id]
     );
 
     // Pengajuan lain untuk jadwal yang sama tidak relevan lagi.
     await connection.execute(
       `UPDATE tukar_giliran
-          SET status = 'ditolak', diputuskan_oleh = ?, diputuskan_at = NOW()
-        WHERE jadwal_id = ? AND id <> ? AND status = 'menunggu'`,
-      [req.user.sub, jadwal.id, id]
+          SET status_pengajuan = 'ditolak'
+        WHERE id_jadwal = ? AND id_tukar <> ? AND status_pengajuan = 'menunggu'`,
+      [jadwal.id_jadwal, id]
     );
 
     await connection.commit();
@@ -553,19 +554,19 @@ const tolak = asyncHandler(async (req, res) => {
     await connection.beginTransaction();
 
     const [rows] = await connection.execute(
-      'SELECT * FROM tukar_giliran WHERE id = ? FOR UPDATE',
+      'SELECT * FROM tukar_giliran WHERE id_tukar = ? FOR UPDATE',
       [id]
     );
     const pengajuan = rows[0];
     if (!pengajuan) throw new HttpError(404, 'Pengajuan tukar giliran tidak ditemukan.');
 
-    if (Number(pengajuan.pengganti_id) !== Number(req.user.sub)) {
+    if (Number(pengajuan.id_pengganti) !== Number(req.user.sub)) {
       throw new HttpError(
         403,
         'Hanya calon pengganti yang dapat menolak pengajuan ini.'
       );
     }
-    if (pengajuan.status !== 'menunggu') {
+    if (pengajuan.status_pengajuan !== 'menunggu') {
       throw new HttpError(409, 'Pengajuan ini sudah diputuskan sebelumnya.');
     }
 
@@ -575,9 +576,9 @@ const tolak = asyncHandler(async (req, res) => {
 
     await connection.execute(
       `UPDATE tukar_giliran
-          SET status = 'ditolak', alasan = ?, diputuskan_oleh = ?, diputuskan_at = NOW()
-        WHERE id = ?`,
-      [alasanBaru, req.user.sub, id]
+          SET status_pengajuan = 'ditolak', alasan = ?
+        WHERE id_tukar = ?`,
+      [alasanBaru, id]
     );
 
     await connection.commit();

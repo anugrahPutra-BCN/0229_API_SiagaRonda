@@ -1,6 +1,6 @@
 {
   "info": {
-    "_postman_id": "e845d0fa-6926-46ca-9c0f-21a922795fc4",
+    "_postman_id": "ff6729fb-d049-423b-a22a-9b0a03d0262a",
     "name": "SiagaRonda API",
     "description": "Koleksi pengujian end-to-end API SiagaRonda (60+ skenario SRS).\n\nPrasyarat: MySQL aktif, jalankan `npm run db:setup` (seed ulang), lalu `npm start`.\nImpor juga environment `SiagaRonda.postman_environment.json`, lalu jalankan folder 01 s.d. 09 secara berurutan.\nDi Postman gunakan Collection Runner; token dan ID akan terisi otomatis.\nDi Thunder Client, impor kedua berkas JSON ini (mendukung format Postman).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -1308,7 +1308,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"jadwalId\": {{idJadwal}},\n  \"userId\": {{idWarga1}},\n  \"status\": \"hadir\",\n  \"catatan\": \"Tepat waktu\"\n}",
+              "raw": "{\n  \"jadwalId\": {{idJadwal}},\n  \"userId\": {{idWarga1}},\n  \"status\": \"hadir\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1610,13 +1610,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar/kandidat/{{idJadwal}}",
+              "raw": "{{baseUrl}}/api/tukar-giliran/kandidat/{{idJadwal}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar",
+                "tukar-giliran",
                 "kandidat",
                 "{{idJadwal}}"
               ]
@@ -1656,13 +1656,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar",
+              "raw": "{{baseUrl}}/api/tukar-giliran",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar"
+                "tukar-giliran"
               ]
             },
             "body": {
@@ -1707,13 +1707,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar",
+              "raw": "{{baseUrl}}/api/tukar-giliran",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar"
+                "tukar-giliran"
               ]
             },
             "body": {
@@ -1759,13 +1759,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar/{{idTukar}}",
+              "raw": "{{baseUrl}}/api/tukar-giliran/{{idTukar}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar",
+                "tukar-giliran",
                 "{{idTukar}}"
               ]
             },
@@ -1796,27 +1796,41 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
               {
                 "key": "Authorization",
                 "value": "Bearer {{tokenWarga3}}",
                 "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar/{{idTukar}}/setujui",
+              "raw": "{{baseUrl}}/api/tukar-giliran/{{idTukar}}/keputusan",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar",
+                "tukar-giliran",
                 "{{idTukar}}",
-                "setujui"
+                "keputusan"
               ]
             },
-            "description": "FR-TKG-05: keputusan ada di calon pengganti."
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"keputusan\": \"disetujui\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "SRS B.5 no. 21 + FR-TKG-05: keputusan ada di calon pengganti."
           }
         },
         {
@@ -1848,13 +1862,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar",
+              "raw": "{{baseUrl}}/api/tukar-giliran",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar"
+                "tukar-giliran"
               ]
             }
           }
@@ -1877,27 +1891,41 @@
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
               {
                 "key": "Authorization",
                 "value": "Bearer {{tokenWarga2}}",
                 "type": "text"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar/{{idTukar}}/setujui",
+              "raw": "{{baseUrl}}/api/tukar-giliran/{{idTukar}}/keputusan",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar",
+                "tukar-giliran",
                 "{{idTukar}}",
-                "setujui"
+                "keputusan"
               ]
             },
-            "description": "FR-TKG-06. Pengganti menggantikan pengaju di jadwal."
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"keputusan\": \"disetujui\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "SRS B.5 no. 21 + FR-TKG-06. Pengganti menggantikan pengaju di jadwal."
           }
         },
         {
@@ -2014,13 +2042,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar",
+              "raw": "{{baseUrl}}/api/tukar-giliran",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar"
+                "tukar-giliran"
               ]
             },
             "body": {
@@ -2059,13 +2087,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar/{{idTukarBatal}}",
+              "raw": "{{baseUrl}}/api/tukar-giliran/{{idTukarBatal}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar",
+                "tukar-giliran",
                 "{{idTukarBatal}}"
               ]
             }
@@ -2096,13 +2124,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar/{{idTukarBatal}}",
+              "raw": "{{baseUrl}}/api/tukar-giliran/{{idTukarBatal}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar",
+                "tukar-giliran",
                 "{{idTukarBatal}}"
               ]
             },
@@ -2796,13 +2824,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar",
+              "raw": "{{baseUrl}}/api/tukar-giliran",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar"
+                "tukar-giliran"
               ]
             },
             "body": {
@@ -2886,13 +2914,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar?status=ditolak",
+              "raw": "{{baseUrl}}/api/tukar-giliran?status=ditolak",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar"
+                "tukar-giliran"
               ],
               "query": [
                 {

@@ -36,8 +36,8 @@ Status:
 | WRG-05 | Pencarian berdasarkan nama/informasi lain | `?search=` (nama, username, no. HP, alamat) | ✅ API |
 | WRG-06 | Pengelolaan hanya Ketua RT | `authorize('ketua_rt')` | ✅ API |
 
-Catatan: warga yang memiliki riwayat ronda dinonaktifkan (`is_active = 0`,
-`deleted_at` diisi), bukan dihapus permanen, sesuai alur SRS butir 8.
+Catatan: warga yang memiliki riwayat ronda dinonaktifkan (`aktif = 0`),
+bukan dihapus permanen, sesuai alur SRS butir 8.
 
 ## C. Manajemen Jadwal Ronda (JDW)
 
@@ -50,7 +50,7 @@ Catatan: warga yang memiliki riwayat ronda dinonaktifkan (`is_active = 0`,
 | JDW-05 | Hapus setelah konfirmasi; kehadiran & tukar ikut terhapus | `DELETE /api/jadwal/:id` + FK `ON DELETE CASCADE`; dialog di Android | ✅ API / 📱 Android |
 | JDW-06 | Pencarian tanggal/shift/informasi warga | `?tanggal=&shift=&search=` | ✅ API |
 | JDW-07 | Pengelolaan hanya Ketua RT | `authorize('ketua_rt')` | ✅ API |
-| JDW-08 | Tolak warga yang sama pada dua jadwal tanggal + shift sama | Validasi service + `UNIQUE (user_id, tanggal, shift)` | ✅ API / 🔒 |
+| JDW-08 | Tolak warga yang sama pada dua jadwal tanggal + shift sama | Validasi service layer atas `peserta_ids` (FR-JDW-08) | ✅ API / 🔒 |
 
 ## D. Manajemen Kehadiran (ABS)
 
@@ -71,11 +71,11 @@ status kehadiran; empat nilai ini dipakai agar rekap dapat dihitung.
 
 | FR | Kebutuhan | Implementasi | Status |
 |---|---|---|---|
-| TKG-01 | Warga mengajukan tukar untuk jadwalnya + calon pengganti + alasan | `POST /api/tukar` | ✅ API |
-| TKG-02 | Daftar/detail sesuai hak akses | `GET /api/tukar`, `GET /api/tukar/:id` | ✅ API |
-| TKG-03 | Pengaju memperbarui selama `menunggu` | `PUT /api/tukar/:id` | ✅ API |
-| TKG-04 | Pengaju membatalkan selama `menunggu` setelah konfirmasi | `DELETE /api/tukar/:id`; dialog di Android | ✅ API / 📱 Android |
-| TKG-05 | Calon pengganti menyetujui/menolak | `POST /api/tukar/:id/setujui`, `POST /api/tukar/:id/tolak` | ✅ API |
+| TKG-01 | Warga mengajukan tukar untuk jadwalnya + calon pengganti + alasan | `POST /api/tukar-giliran` | ✅ API |
+| TKG-02 | Daftar/detail sesuai hak akses | `GET /api/tukar-giliran`, `GET /api/tukar-giliran/:id` | ✅ API |
+| TKG-03 | Pengaju memperbarui selama `menunggu` | `PUT /api/tukar-giliran/:id` | ✅ API |
+| TKG-04 | Pengaju membatalkan selama `menunggu` setelah konfirmasi | `DELETE /api/tukar-giliran/:id`; dialog di Android | ✅ API / 📱 Android |
+| TKG-05 | Calon pengganti menyetujui/menolak | `PUT /api/tukar-giliran/:id/keputusan` body `{keputusan: disetujui/ditolak}` (SRS B.5 no. 21) | ✅ API |
 | TKG-06 | Persetujuan mengganti peserta + menyesuaikan kehadiran dalam satu transaksi | Transaksi database pada controller `setujui` | ✅ API / 🔒 |
 | TKG-07 | Pencarian nama, tanggal, status | `?search=&status=&periode=` | ✅ API |
 | TKG-08 | Batas hak akses pengelolaan | Pengecekan pengaju/pengganti di controller | ✅ API |
@@ -97,9 +97,9 @@ tidak menggantung.
 | CKJ-04 | Warga menghapus catatan miliknya | `DELETE /api/catatan/:id` + cek pemilik; dialog di Android | ✅ API / 📱 Android |
 | CKJ-05 | Pencarian judul/tanggal/informasi relevan | `?search=&periode=&from=&to=` | ✅ API |
 | CKJ-06 | Foto lewat Photo Picker, JPG/PNG, maks 5 MB | Photo Picker + validasi tipe/ukuran di Android | 📱 Android |
-| CKJ-07 | Foto disimpan lokal; nama berkas dicatat di data catatan | `foto_nama` di database; penyimpanan berkas di Android | ✅ API / 📱 Android |
+| CKJ-07 | Foto disimpan lokal; nama berkas dicatat di data catatan | `nama_file_foto` di database; penyimpanan berkas di Android | ✅ API / 📱 Android |
 | CKJ-08 | Data catatan dikirim via REST API ke MySQL | `POST/PUT /api/catatan` | ✅ API |
-| CKJ-09 | Batasi pembuatan/perubahan/penghapusan pada Warga pemilik | `authorize('warga')` + cek `user_id` | ✅ API |
+| CKJ-09 | Batasi pembuatan/perubahan/penghapusan pada Warga pemilik | `authorize('warga')` + cek `id_user` | ✅ API |
 | CKJ-10 | Ketua RT & Warga dapat melihat; foto hanya di perangkat asal | `GET /api/catatan` untuk semua role; foto tidak diunggah | ✅ API / 📱 Android |
 
 ## G. Ekspor & Rekap Kehadiran (REK)
