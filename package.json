@@ -9,8 +9,7 @@
     "dev": "nodemon src/index.js",
     "db:schema": "node db/apply-schema.js",
     "db:seed": "node db/seed.js",
-    "db:setup": "npm run db:schema && npm run db:seed",
-    "test:e2e": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/e2e.ps1"
+    "db:setup": "npm run db:schema && npm run db:seed"
   },
   "engines": {
     "node": ">=20"

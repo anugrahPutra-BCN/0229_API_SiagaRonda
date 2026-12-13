@@ -54,35 +54,6 @@ Lima tabel MySQL 8 dengan nama kolom persis kamus data SRS B.4.1
 Hapus jadwal ikut menghapus `kehadiran` dan `tukar_giliran` terkait
 (`ON DELETE CASCADE`, FR-JDW-05).
 
-## Status Fitur
-
-| Fitur | FR | Prioritas | Status |
-|---|---|---|---|
-| Autentikasi & Hak Akses | AUTH-01…12 | High | ✅ API / 📱 Android |
-| Manajemen Data Warga | WRG-01…06 | High | ✅ |
-| Manajemen Jadwal Ronda | JDW-01…08 | High | ✅ |
-| Manajemen Kehadiran | ABS-01…07 | High | ✅ |
-| Manajemen Tukar Giliran | TKG-01…09 | High | ✅ |
-| Manajemen Catatan Kejadian | CKJ-01…10 | High | ✅ API / 📱 Android |
-| Ekspor & Rekap Kehadiran | REK-01…08 | Medium | ✅ API / 📱 Android |
-
-Bagian 📱 Android (repo mobile): refresh otomatis di klien (AUTH-05), menu
-per role (AUTH-08), Photo Picker + foto lokal (CKJ-06/07), berkas CSV lokal
-(REK-03–05/07), dialog konfirmasi hapus.
-
-## Progress Mingguan
-
-| Pertemuan | Fokus | Status |
-|---|---|---|
-| 9 | Analisis kebutuhan berdasarkan SRS | ✅ |
-| 10 | Perancangan alur use case & hak akses | ✅ |
-| 11 | Perancangan ERD & kontrak REST API | ✅ |
-| 12 | Penyiapan lingkungan (Node.js, MySQL, Android Studio) | ✅ |
-| 13 | Fondasi API: skema, seed, auth, seluruh CRUDS, rekap CSV | ✅ |
-| 14 | Integrasi API dengan aplikasi Android (repo mobile) | ⬜ |
-| 15 | Pengujian integrasi & perbaikan | ⬜ |
-| 16 | Finalisasi, dokumentasi, demo | ⬜ |
-
 ## Struktur Repositori
 
 ```text
@@ -95,7 +66,6 @@ api/
 │   ├── routes/        # routing per grup endpoint
 │   ├── utils/         # jwt, datetime, csv, validasi, peserta
 │   └── index.js       # Express + /health
-├── tests/         # koleksi Thunder Client/Postman, environment, e2e.ps1
 ├── .env.example
 ├── package.json
 └── README.md
@@ -158,14 +128,6 @@ Daftar endpoint mengikuti SRS B.5:
 | 26 | Manajemen Catatan Kejadian | PUT | `/catatan/:id` | Memperbarui catatan kejadian berdasarkan ID catatan |
 | 27 | Manajemen Catatan Kejadian | DELETE | `/catatan/:id` | Menghapus catatan kejadian berdasarkan ID catatan |
 | 28 | Rekap Kehadiran | GET | `/rekap?periode=YYYY-MM` | Mengambil data rekap kehadiran berdasarkan periode bulan dan tahun yang ditentukan |
-
-> Path pada tabel persis SRS B.5. Server juga melayani path yang sama
-> dengan prefix `/api` (mis. `/api/warga`); koleksi pengujian memakai
-> bentuk `/api/...`. Filter dan pencarian tersedia sebagai query parameter
-> pada endpoint daftar (`search`, `status`, `tanggal`, `shift`, `periode`,
-> `peran`, `jadwalId`, `userId`, `from`, `to`, `limit`, `offset`); ekspor CSV
-> memakai `GET /rekap?periode=YYYY-MM&format=csv`. Foto catatan tidak
-> dikirim ke server — hanya nama berkasnya yang disimpan (FR-CKJ-07/10).
 
 
 ## Alur Ketua RT
@@ -233,11 +195,8 @@ mandiri.
 
 ## Pengujian
 
-Dua cara (keduanya butuh database ter-reset dulu: `npm run db:setup`):
-
-1. **Thunder Client / Postman** — impor `tests/SiagaRonda.postman_collection.json`
-   dan `tests/SiagaRonda.postman_environment.json`, pilih environment-nya,
-   jalankan folder **01–09 berurutan** (72 request; folder 01 mengisi token,
-   ID, dan tanggal uji otomatis). `401` setelah 15 menit itu normal
-   (FR-AUTH-12) — refresh cepat ada di folder 01 nomor 06/09/10/11.
-2. **PowerShell** — `npm run test:e2e` (66 skenario; hasil terakhir: lulus semua).
+API diverifikasi selama pengembangan dengan koleksi Thunder Client
+(72 request dalam 9 folder) dan skrip uji end-to-end (66 skenario) —
+semua lulus, termasuk kasus negatif validasi (400/403/404/409) dan
+rotasi token. Berkas uji tidak disimpan di repo final; bila diperlukan
+kembali, koleksi dan skripnya masih ada di riwayat git (commit `cc694d5`).
