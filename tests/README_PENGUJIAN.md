@@ -132,7 +132,7 @@ folder ini:
 Pesan `401` berikut **normal** dan bukan bug: access token memang hanya berlaku
 15 menit (FR-AUTH-12). Alat uji seperti Thunder Client/Postman tidak punya kode
 yang menyegarkan token otomatis, berbeda dengan aplikasi Android nanti
-(lihat [`../docs/ALUR_TOKEN.md`](../docs/ALUR_TOKEN.md)). Jadi setiap kali token
+(lihat [`../docs/API.md`](../docs/API.md) bagian *Siklus token & refresh*). Jadi setiap kali token
 kedaluwarsa, jalankan ulang folder **01. Auth** — cukup beberapa detik.
 
 | Gejala | Penyebab / solusi |

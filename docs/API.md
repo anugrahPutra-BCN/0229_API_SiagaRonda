@@ -125,6 +125,78 @@ Response `200`:
 }
 ```
 
+### Siklus token & refresh (FR-AUTH-05, FR-AUTH-12)
+
+| Token | Masa berlaku | Disimpan di | Fungsi |
+|---|---|---|---|
+| Access token | 15 menit | DataStore | Header `Authorization: Bearer ...` |
+| Refresh token | 7 hari, diperbarui setiap dipakai (*sliding*) | DataStore | Menukar pasangan token baru |
+
+Aturan wajib di sisi aplikasi Android:
+
+1. **Refresh proaktif.** Jika sisa umur access token < ±60 detik, panggil
+   `POST /api/auth/refresh` lebih dulu.
+2. **Refresh reaktif.** Bila menerima `401 ACCESS_TOKEN_EXPIRED`, refresh
+   sekali lalu ulangi request itu **satu kali saja**.
+3. **Single-flight.** Hanya satu proses refresh berjalan (mutex); server
+   merotasi refresh token, jadi dua refresh bersamaan membuat yang kedua
+   `401`.
+4. **Simpan atomik.** Setelah refresh sukses, simpan `accessToken`,
+   `refreshToken`, dan `expiresAt` sekaligus; access token lama langsung
+   ditolak server (`SESSION_REVOKED`) karena `session_version` naik.
+5. **Gagal refresh = login ulang.** Hapus token dari DataStore, arahkan ke
+   halaman Login. Jangan tampilkan token di UI/log (NFR-SEC-08).
+
+Contoh `Authenticator` OkHttp (ringkas):
+
+```kotlin
+class TokenAuthenticator(
+    private val store: TokenStore,
+    private val refreshApi: AuthApi, // Retrofit TANPA authenticator ini
+    private val onSessionExpired: () -> Unit,
+) : Authenticator {
+    private val mutex = Mutex()
+
+    override fun authenticate(route: Route?, response: Response): Request? {
+        val sent = response.request.header("Authorization")?.removePrefix("Bearer ")
+            ?: return null
+        if (responseCount(response) >= 2) return null
+
+        return runBlocking {
+            mutex.withLock {
+                val current = store.accessToken()
+                if (current != null && current != sent) {
+                    return@withLock response.request.newBuilder()
+                        .header("Authorization", "Bearer $current").build()
+                }
+                val refresh = store.refreshToken() ?: return@withLock null
+                val body = runCatching { refreshApi.refresh(RefreshRequest(refresh)) }
+                    .getOrNull()?.takeIf { it.isSuccessful }?.body()?.data
+
+                if (body == null) {
+                    store.clear(); onSessionExpired(); return@withLock null
+                }
+                store.save(body.accessToken, body.refreshToken, body.expiresIn)
+                response.request.newBuilder()
+                    .header("Authorization", "Bearer ${body.accessToken}").build()
+            }
+        }
+    }
+}
+```
+
+**Refresh token hilang/terlupa tidak bisa dipulihkan.** Server hanya
+menyimpan hash SHA-256; token asli hanya ada di DataStore perangkat. Bila
+data aplikasi dihapus, aplikasi dipasang ulang, ganti perangkat, atau
+refresh token lewat 7 hari, satu-satunya jalan adalah **login ulang**
+dengan username + password — persis FR-AUTH-05. Di Thunder Client, login
+ulang berarti menjalankan folder **01. Auth** lagi.
+
+Beda dengan **lupa kata sandi**: warga dapat diganti kata sandinya oleh
+Ketua RT lewat `PUT /api/warga/:id` (FR-WRG-03). Ketua RT lupa kata sandi
+tidak diatur SRS; saat ini hanya bisa lewat `npm run db:seed -- --reset`
+oleh operator server.
+
 ---
 
 ## 2. Warga

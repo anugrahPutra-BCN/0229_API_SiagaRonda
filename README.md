@@ -23,10 +23,8 @@ kehadiran, tukar giliran, catatan kejadian, serta rekap dan ekspor CSV.
 | Dokumen | Isi |
 |---|---|
 | [`docs/ERD.md`](docs/ERD.md) | ERD, data dictionary, dan aturan integritas |
-| [`docs/API.md`](docs/API.md) | Kontrak request/response untuk aplikasi Android |
-| [`docs/ALUR_TOKEN.md`](docs/ALUR_TOKEN.md) | Alur refresh token otomatis di aplikasi (anti-login ulang) |
-| [`docs/ALUR_KETUA_RT.md`](docs/ALUR_KETUA_RT.md) | Alur kerja Ketua RT per modul, dipetakan ke FR SRS |
-| [`docs/PEMETAAN_FR.md`](docs/PEMETAAN_FR.md) | Pemetaan setiap FR SRS ke implementasi |
+| [`docs/API.md`](docs/API.md) | Kontrak request/response, siklus token & refresh untuk aplikasi Android |
+| [`docs/PERTANYAAN_KONFIRMASI_ASDOS.md`](docs/PERTANYAAN_KONFIRMASI_ASDOS.md) | Daftar pertanyaan terbuka untuk asdos |
 | [`tests/README_PENGUJIAN.md`](tests/README_PENGUJIAN.md) | Panduan impor & menjalankan koleksi Thunder Client/Postman |
 | [`tests/SiagaRonda.postman_collection.json`](tests/SiagaRonda.postman_collection.json) | Koleksi 72 request siap impor (Postman v2.1, kompatibel Thunder Client) |
 | [`tests/SiagaRonda.postman_environment.json`](tests/SiagaRonda.postman_environment.json) | Environment `baseUrl`, token, ID, dan tanggal uji |
@@ -38,13 +36,37 @@ Diperbarui setiap minggu. Status: ⬜ belum · 🟡 berjalan · ✅ selesai.
 
 | Fitur | FR | Prioritas | Status |
 |---|---|---|---|
-| Autentikasi & Hak Akses | AUTH-01…12 | High | ✅ |
+| Autentikasi & Hak Akses | AUTH-01…12 | High | ✅ API / 📱 Android |
 | Manajemen Data Warga | WRG-01…06 | High | ✅ |
 | Manajemen Jadwal Ronda | JDW-01…08 | High | ✅ |
 | Manajemen Kehadiran | ABS-01…07 | High | ✅ |
 | Manajemen Tukar Giliran | TKG-01…09 | High | ✅ |
-| Manajemen Catatan Kejadian | CKJ-01…10 | High | ✅ |
-| Ekspor & Rekap Kehadiran | REK-01…08 | Medium | ✅ |
+| Manajemen Catatan Kejadian | CKJ-01…10 | High | ✅ API / 📱 Android |
+| Ekspor & Rekap Kehadiran | REK-01…08 | Medium | ✅ API / 📱 Android |
+
+> Bagian 📱 Android dikerjakan di repo mobile sesuai SRS: refresh otomatis
+> di klien (AUTH-05), menu per role (AUTH-08), Photo Picker + foto lokal
+> (CKJ-06/07), dan berkas CSV lokal (REK-03–05/07). Dialog konfirmasi
+> hapus juga di Android (server hanya menyediakan endpoint-nya).
+
+## Alur Ketua RT (ringkas)
+
+Dua role aplikasi: **Ketua RT** (`ketua_rt`, akun dari seed — FR-AUTH-02) dan
+**Warga** (`warga`, akun dibuat Ketua RT). PJ bukan role aplikasi dan tidak
+punya akun (SRS 3.4.1).
+
+| Modul | Ketua RT | Warga |
+|---|---|---|
+| Data Warga | Tambah (= buat akun), ubah, hapus, cari — hanya Ketua RT (WRG-01…06) | — |
+| Jadwal Ronda | Buat (tanggal ≥ hari ini, shift, pos, ≥1 warga), ubah, hapus, cari (JDW-01/02/04/05/07) | Lihat jadwal miliknya (JDW-03) |
+| Kehadiran | Catat per peserta jadwal, ubah, hapus, cari (ABS-01/02/04/05/06) | Lihat riwayat sendiri (ABS-03) |
+| Tukar Giliran | **Lihat & cari seluruh pengajuan saja** — keputusan ada di calon pengganti (TKG-02/07/08) | Ajukan/ubah/batalkan; calon pengganti menyetujui/menolak via `PUT /tukar-giliran/:id/keputusan` (TKG-01/03/04/05) |
+| Catatan Kejadian | Lihat & cari semua catatan; tidak membuat/mengubah/menghapus (CKJ-02/10) | Buat/ubah/hapus catatan miliknya + foto lokal (CKJ-01/03/04/09) |
+| Rekap & Ekspor | Lihat rekap per periode, ekspor CSV (REK-01…08) | — |
+
+Sesi berlaku sama untuk kedua role: login → access token 15 menit +
+refresh token 7 hari → refresh otomatis oleh aplikasi → logout mencabut
+token di server (detail di [`docs/API.md`](docs/API.md) *Siklus token & refresh*).
 
 ## Progress Mingguan (Pertemuan 9–16)
 
@@ -81,12 +103,13 @@ api/
 │   └── seed.js           # npm run db:seed
 ├── docs/
 │   ├── ERD.md            # ERD + data dictionary
-│   ├── API.md            # kontrak request/response
-│   └── PEMETAAN_FR.md    # pemetaan FR SRS → implementasi
+│   ├── API.md            # kontrak API + siklus token
+│   └── PERTANYAAN_KONFIRMASI_ASDOS.md
 ├── src/
 │   ├── config/
 │   │   ├── db.js         # connection pool MySQL (WIB)
-│   │   └── env.js        # konfigurasi JWT
+│   │   ├── env.js        # konfigurasi dari environment
+│   │   └── constants.js  # konstanta domain (shift/status)
 │   ├── controllers/      # auth, warga, jadwal, kehadiran, tukar, catatan, rekap
 │   ├── middleware/
 │   │   ├── auth.js       # authenticate + authorize(role)
@@ -95,7 +118,11 @@ api/
 │   ├── utils/            # JWT, tanggal, CSV, validasi, peserta, error
 │   └── index.js          # Express + /health
 ├── tests/
-│   └── e2e.ps1           # uji end-to-end 66 skenario
+│   ├── SiagaRonda.postman_collection.json
+│   ├── SiagaRonda.postman_environment.json
+│   ├── build-collection.js
+│   ├── e2e.ps1           # uji end-to-end 66 skenario
+│   └── README_PENGUJIAN.md
 ├── .env.example
 ├── package.json
 └── README.md
