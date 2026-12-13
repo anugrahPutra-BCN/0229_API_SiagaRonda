@@ -5,8 +5,8 @@ const HttpError = require('../utils/http-error');
 const { dateOnly, dateTime, todayWib } = require('../utils/datetime');
 const { parseId, requireText, optionalText } = require('../utils/validate');
 const { parsePesertaIds } = require('../utils/peserta');
+const env = require('../config/env');
 
-const BCRYPT_COST = 10;
 const USERNAME_PATTERN = /^[a-zA-Z0-9._]{3,50}$/;
 
 function serialize(row) {
@@ -115,7 +115,7 @@ const create = asyncHandler(async (req, res) => {
     await connection.beginTransaction();
     await ensureUsernameAvailable(connection, username);
 
-    const hash = await bcrypt.hash(password, BCRYPT_COST);
+    const hash = await bcrypt.hash(password, env.bcryptCost);
     const [result] = await connection.execute(
       `INSERT INTO users (nama, username, password_hash, no_hp, alamat_blok, role)
        VALUES (?, ?, ?, ?, ?, 'warga')`,
@@ -177,7 +177,7 @@ const update = asyncHandler(async (req, res) => {
     if (body.password !== undefined && body.password !== null && body.password !== '') {
       passwordHash = await bcrypt.hash(
         validatePassword(body.password, 'Kata sandi baru'),
-        BCRYPT_COST
+        env.bcryptCost
       );
       passwordChanged = true;
     }

@@ -30,7 +30,6 @@ kehadiran, tukar giliran, catatan kejadian, serta rekap dan ekspor CSV.
 | [`tests/README_PENGUJIAN.md`](tests/README_PENGUJIAN.md) | Panduan impor & menjalankan koleksi Thunder Client/Postman |
 | [`tests/SiagaRonda.postman_collection.json`](tests/SiagaRonda.postman_collection.json) | Koleksi 72 request siap impor (Postman v2.1, kompatibel Thunder Client) |
 | [`tests/SiagaRonda.postman_environment.json`](tests/SiagaRonda.postman_environment.json) | Environment `baseUrl`, token, ID, dan tanggal uji |
-| [`tests/endpoint-data.json`](tests/endpoint-data.json) | Data JSON seluruh 40 endpoint (method, path, akses, body) |
 | [`tests/e2e.ps1`](tests/e2e.ps1) | Skrip uji end-to-end 66 skenario |
 
 ## Status Fitur
@@ -259,8 +258,8 @@ Dua cara menjalankan:
    [`tests/README_PENGUJIAN.md`](tests/README_PENGUJIAN.md).
 2. **PowerShell** — `npm run test:e2e` (server dijalankan otomatis).
 
-Daftar seluruh 40 endpoint beserta contoh body JSON ada di
-[`tests/endpoint-data.json`](tests/endpoint-data.json).
+Contoh body setiap endpoint ada di [`docs/API.md`](docs/API.md); daftar
+method + path lengkap ada di tabel *Daftar Endpoint* di dokumen ini.
 
 ## Konvensi Commit
 

@@ -6,7 +6,6 @@ Folder ini menyediakan dua bentuk data uji:
 |---|---|
 | `SiagaRonda.postman_collection.json` | **72 request** siap klik, terbagi 9 folder, sudah otomatis menyimpan token dan ID |
 | `SiagaRonda.postman_environment.json` | Variabel lingkungan (`baseUrl`, token, ID, tanggal uji) |
-| `endpoint-data.json` | **Data JSON seluruh 40 endpoint** (method, path, akses, query, body, status sukses) |
 | `build-collection.js` | Generator koleksi + environment (jalankan `node tests/build-collection.js` bila kontrak berubah) |
 | `e2e.ps1` | Skrip uji otomatis 66 skenario (pembanding) |
 
@@ -109,9 +108,13 @@ folder 02–08 tetap berjalan normal.
 
 ---
 
-## 6. Data JSON seluruh endpoint
+## 6. Referensi endpoint
 
-`endpoint-data.json` memuat 40 endpoint lengkap:
+Contoh body dan bentuk respons setiap endpoint ada di
+[`../docs/API.md`](../docs/API.md). Daftar method + path lengkap (akses dan
+query) ada di tabel *Daftar Endpoint* pada [`../README.md`](../README.md),
+dan contoh yang bisa langsung dijalankan ada di koleksi Thunder Client di
+folder ini:
 
 - Health: `GET /health`, `GET /health/db`
 - Auth: login, refresh, logout, me
@@ -121,9 +124,6 @@ folder 02–08 tetap berjalan normal.
 - Tukar: list, kandidat, detail, create, update, delete, keputusan (PUT)
 - Catatan: list, detail, create, update, delete
 - Rekap: ringkasan, detail, ekspor CSV
-
-Berkas ini bisa dipakai sebagai contekan saat mengisi body di Thunder Client
-atau sebagai bahan dokumentasi laporan.
 
 ---
 

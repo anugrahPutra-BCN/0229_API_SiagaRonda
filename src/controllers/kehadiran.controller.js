@@ -4,14 +4,10 @@ const HttpError = require('../utils/http-error');
 const { dateOnly, dateTime, isValidDateOnly, isValidPeriod } = require('../utils/datetime');
 const { parseId, requireEnum } = require('../utils/validate');
 const { parsePesertaIds } = require('../utils/peserta');
-
-const STATUSES = ['hadir', 'izin', 'sakit', 'tidak_hadir'];
-const STATUS_LABELS = {
-  hadir: 'Hadir',
-  izin: 'Izin',
-  sakit: 'Sakit',
-  tidak_hadir: 'Tidak Hadir',
-};
+const {
+  KEHADIRAN_STATUSES: STATUSES,
+  KEHADIRAN_STATUS_LABELS: STATUS_LABELS,
+} = require('../config/constants');
 
 function serialize(row) {
   return {

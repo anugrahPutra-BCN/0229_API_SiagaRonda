@@ -11,9 +11,9 @@ require('dotenv').config();
 
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
+const env = require('../src/config/env');
 
 const RESET = process.argv.includes('--reset');
-const BCRYPT_COST = 10;
 
 const ketua = {
   nama: process.env.SEED_KETUA_NAMA || 'Ketua RT',
@@ -50,7 +50,7 @@ async function upsertUser(connection, data) {
 
   if (rows.length > 0) {
     if (RESET) {
-      const hash = await bcrypt.hash(data.password, BCRYPT_COST);
+      const hash = await bcrypt.hash(data.password, env.bcryptCost);
       await connection.execute(
         `UPDATE users
             SET password_hash = ?, role = ?, aktif = 1,
@@ -64,7 +64,7 @@ async function upsertUser(connection, data) {
     return { ...data, action: 'sudah ada' };
   }
 
-  const hash = await bcrypt.hash(data.password, BCRYPT_COST);
+  const hash = await bcrypt.hash(data.password, env.bcryptCost);
   await connection.execute(
     `INSERT INTO users (nama, username, password_hash, no_hp, alamat_blok, role)
      VALUES (?, ?, ?, ?, ?, ?)`,

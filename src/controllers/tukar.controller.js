@@ -4,8 +4,7 @@ const HttpError = require('../utils/http-error');
 const { dateOnly, dateTime, todayWib, isValidPeriod } = require('../utils/datetime');
 const { parseId, requireText, requireEnum } = require('../utils/validate');
 const { parsePesertaIds, toJsonPeserta } = require('../utils/peserta');
-
-const STATUSES = ['menunggu', 'disetujui', 'ditolak'];
+const { TUKAR_STATUSES: STATUSES } = require('../config/constants');
 
 function serialize(row) {
   return {

@@ -9,13 +9,11 @@ const {
 } = require('../utils/datetime');
 const { parseId, requireText, requireEnum } = require('../utils/validate');
 const { parsePesertaIds, toJsonPeserta, normalizeIds } = require('../utils/peserta');
-
-const SHIFTS = ['shift_1', 'shift_2'];
-const STATUSES = ['terjadwal', 'selesai', 'dibatalkan'];
-const SHIFT_LABELS = {
-  shift_1: 'Shift 1 (21.00–24.00)',
-  shift_2: 'Shift 2 (00.00–03.00)',
-};
+const {
+  JADWAL_SHIFTS: SHIFTS,
+  JADWAL_STATUSES: STATUSES,
+  SHIFT_LABELS,
+} = require('../config/constants');
 
 function serialize(row, peserta = []) {
   return {
