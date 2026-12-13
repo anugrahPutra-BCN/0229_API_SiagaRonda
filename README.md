@@ -126,75 +126,47 @@ yang hilang (data aplikasi dibersihkan, ganti perangkat, lewat 7 hari)
 tidak bisa dipulihkan — server hanya menyimpan hash-nya — sehingga
 pengguna login ulang (FR-AUTH-05).
 
-### Auth
+Daftar endpoint mengikuti SRS B.5:
 
-| Method | Endpoint | Akses | Keterangan |
-|---|---|---|---|
-| POST | `/api/auth/login` | Publik | Login username + password |
-| POST | `/api/auth/refresh` | Publik | Rotasi refresh token |
-| POST | `/api/auth/logout` | Publik | Cabut refresh token di server |
+| No | Kelompok | Method | Endpoint | Keterangan |
+|---|---|---|---|---|
+| 1 | Autentikasi | POST | `/auth/login` | Melakukan login pengguna menggunakan username dan password |
+| 2 | Autentikasi | POST | `/auth/refresh` | Memperbarui access token menggunakan refresh token |
+| 3 | Autentikasi | POST | `/auth/logout` | Melakukan logout dan mencabut refresh token pengguna dari server |
+| 4 | Manajemen Warga | GET | `/warga` | Mengambil dan menampilkan daftar warga yang terdaftar dalam aplikasi |
+| 5 | Manajemen Warga | GET | `/warga/:id` | Mengambil detail data warga berdasarkan ID warga |
+| 6 | Manajemen Warga | POST | `/warga` | Menambahkan data warga baru ke dalam sistem |
+| 7 | Manajemen Warga | PUT | `/warga/:id` | Memperbarui data warga berdasarkan ID warga |
+| 8 | Manajemen Warga | DELETE | `/warga/:id` | Menghapus data warga berdasarkan ID warga |
+| 9 | Manajemen Jadwal Ronda | GET | `/jadwal` | Mengambil dan menampilkan seluruh jadwal ronda |
+| 10 | Manajemen Jadwal Ronda | GET | `/jadwal/:id` | Mengambil detail jadwal ronda berdasarkan ID jadwal |
+| 11 | Manajemen Jadwal Ronda | POST | `/jadwal` | Menambahkan jadwal ronda baru beserta warga yang ditugaskan |
+| 12 | Manajemen Jadwal Ronda | PUT | `/jadwal/:id` | Memperbarui informasi jadwal ronda berdasarkan ID jadwal |
+| 13 | Manajemen Jadwal Ronda | DELETE | `/jadwal/:id` | Menghapus jadwal ronda beserta data penugasan dan data terkait sesuai ketentuan sistem |
+| 14 | Manajemen Kehadiran | GET | `/kehadiran` | Mengambil dan menampilkan data kehadiran warga dalam kegiatan ronda |
+| 15 | Manajemen Kehadiran | POST | `/kehadiran` | Mencatat kehadiran warga berdasarkan jadwal ronda |
+| 16 | Manajemen Kehadiran | PUT | `/kehadiran/:id` | Memperbarui data kehadiran berdasarkan ID kehadiran |
+| 17 | Manajemen Kehadiran | DELETE | `/kehadiran/:id` | Menghapus data kehadiran berdasarkan ID kehadiran |
+| 18 | Manajemen Tukar Giliran | GET | `/tukar-giliran` | Mengambil dan menampilkan data pengajuan tukar giliran |
+| 19 | Manajemen Tukar Giliran | POST | `/tukar-giliran` | Mengajukan permintaan tukar giliran dengan memilih warga pengganti dan mengisi alasan pengajuan |
+| 20 | Manajemen Tukar Giliran | PUT | `/tukar-giliran/:id` | Memperbarui pengajuan tukar giliran oleh pengaju selama status masih menunggu persetujuan |
+| 21 | Manajemen Tukar Giliran | PUT | `/tukar-giliran/:id/keputusan` | Menyetujui atau menolak pengajuan tukar giliran oleh warga calon pengganti |
+| 22 | Manajemen Tukar Giliran | DELETE | `/tukar-giliran/:id` | Membatalkan pengajuan tukar giliran oleh pengaju selama status masih menunggu persetujuan |
+| 23 | Manajemen Catatan Kejadian | GET | `/catatan` | Mengambil dan menampilkan seluruh catatan kejadian yang dilaporkan warga |
+| 24 | Manajemen Catatan Kejadian | GET | `/catatan/:id` | Mengambil detail catatan kejadian berdasarkan ID catatan |
+| 25 | Manajemen Catatan Kejadian | POST | `/catatan` | Menambahkan catatan kejadian beserta judul, deskripsi, waktu kejadian, dan foto |
+| 26 | Manajemen Catatan Kejadian | PUT | `/catatan/:id` | Memperbarui catatan kejadian berdasarkan ID catatan |
+| 27 | Manajemen Catatan Kejadian | DELETE | `/catatan/:id` | Menghapus catatan kejadian berdasarkan ID catatan |
+| 28 | Rekap Kehadiran | GET | `/rekap?periode=YYYY-MM` | Mengambil data rekap kehadiran berdasarkan periode bulan dan tahun yang ditentukan |
 
-### Warga
+> Path pada tabel persis SRS B.5. Server juga melayani path yang sama
+> dengan prefix `/api` (mis. `/api/warga`); koleksi pengujian memakai
+> bentuk `/api/...`. Filter dan pencarian tersedia sebagai query parameter
+> pada endpoint daftar (`search`, `status`, `tanggal`, `shift`, `periode`,
+> `peran`, `jadwalId`, `userId`, `from`, `to`, `limit`, `offset`); ekspor CSV
+> memakai `GET /rekap?periode=YYYY-MM&format=csv`. Foto catatan tidak
+> dikirim ke server — hanya nama berkasnya yang disimpan (FR-CKJ-07/10).
 
-| Method | Endpoint | Akses | Keterangan |
-|---|---|---|---|
-| GET | `/api/warga?search=&includeInactive=1` | Ketua RT; warga: daftar dasar | Daftar + pencarian |
-| POST | `/api/warga` | Ketua RT | Tambah warga sekaligus akun login |
-| GET | `/api/warga/:id` | Ketua RT | Detail |
-| PUT | `/api/warga/:id` | Ketua RT | Ubah data |
-| DELETE | `/api/warga/:id` | Ketua RT | Hapus / nonaktifkan bila punya riwayat |
-
-> Sebagai warga, `GET /api/warga` hanya mengembalikan daftar dasar
-> (`id`, `nama`, `username`) warga aktif untuk memilih calon pengganti
-> pada formulir tukar giliran. Pengelolaan data warga tetap Ketua RT.
-
-### Jadwal Ronda
-
-| Method | Endpoint | Akses | Keterangan |
-|---|---|---|---|
-| GET | `/api/jadwal?tanggal=&shift=&status=&search=` | Login | Daftar jadwal (Ketua RT: semua; warga: miliknya) + pencarian |
-| GET | `/api/jadwal/:id` | Login | Detail (warga hanya jadwalnya) |
-| POST | `/api/jadwal` | Ketua RT | Buat jadwal + peserta |
-| PUT | `/api/jadwal/:id` | Ketua RT | Ubah jadwal/peserta |
-| DELETE | `/api/jadwal/:id` | Ketua RT | Hapus (cascade ke kehadiran & tukar) |
-
-### Kehadiran
-
-| Method | Endpoint | Akses | Keterangan |
-|---|---|---|---|
-| GET | `/api/kehadiran?jadwalId=&userId=&status=&tanggal=&periode=&search=` | Login | Daftar kehadiran (Ketua RT: semua; warga: miliknya) + pencarian |
-| POST | `/api/kehadiran` | Ketua RT | Catat kehadiran |
-| PUT | `/api/kehadiran/:id` | Ketua RT | Ubah kehadiran |
-| DELETE | `/api/kehadiran/:id` | Ketua RT | Hapus kehadiran |
-
-### Tukar Giliran
-
-| Method | Endpoint | Akses | Keterangan |
-|---|---|---|---|
-| GET | `/api/tukar-giliran?status=&peran=&jadwalId=&periode=&search=` | Login | Daftar sesuai hak akses |
-| POST | `/api/tukar-giliran` | Warga | Ajukan tukar |
-| PUT | `/api/tukar-giliran/:id` | Warga pengaju | Ubah pengajuan (status masih menunggu) |
-| DELETE | `/api/tukar-giliran/:id` | Warga pengaju | Batalkan pengajuan |
-| PUT | `/api/tukar-giliran/:id/keputusan` | Calon pengganti | Body `{keputusan: "disetujui"\|"ditolak"}` |
-
-### Catatan Kejadian
-
-| Method | Endpoint | Akses | Keterangan |
-|---|---|---|---|
-| GET | `/api/catatan?search=&periode=&from=&to=&limit=&offset=` | Login | Daftar + pencarian |
-| GET | `/api/catatan/:id` | Login | Detail |
-| POST | `/api/catatan` | Warga | Buat catatan |
-| PUT | `/api/catatan/:id` | Warga pemilik | Ubah catatan |
-| DELETE | `/api/catatan/:id` | Warga pemilik | Hapus catatan |
-
-Foto tidak dikirim ke server; API hanya menyimpan `fotoNama`
-(FR-CKJ-07/10). Validasi format/ukuran foto dilakukan aplikasi Android.
-
-### Rekap & Ekspor
-
-| Method | Endpoint | Akses | Keterangan |
-|---|---|---|---|
-| GET | `/api/rekap?periode=YYYY-MM` | Ketua RT | Ringkasan per warga; tambah `&format=csv` untuk isi CSV `rekap_ronda_YYYY-MM.csv` (periode kosong → `404` tanpa berkas, FR-REK-08) |
 
 ## Alur Ketua RT
 
@@ -209,6 +181,30 @@ dibuat Ketua RT). PJ bukan role aplikasi dan tidak punya akun (SRS 3.4.1).
 | Tukar Giliran | Lihat & cari seluruh pengajuan | Ajukan/ubah/batalkan; calon pengganti memutuskan |
 | Catatan | Lihat & cari semua catatan | Buat/ubah/hapus catatan miliknya (+ foto lokal) |
 | Rekap | Lihat per periode, ekspor CSV | — |
+
+## Alur Warga
+
+Akun warga dibuat Ketua RT (FR-AUTH-02); warga tidak melakukan registrasi
+mandiri.
+
+1. **Login** — masuk dengan akun dari Ketua RT; beranda menampilkan menu
+   sesuai role Warga (FR-AUTH-01/08).
+2. **Jadwal Saya** — melihat jadwal ronda yang memuat dirinya
+   (FR-JDW-03).
+3. **Riwayat Kehadiran** — melihat catatan kehadiran milik sendiri
+   (FR-ABS-03).
+4. **Tukar Giliran** — mengajukan dari jadwal miliknya: memilih calon
+   pengganti dari daftar dasar warga dan mengisi alasan (FR-TKG-01);
+   mengubah atau membatalkan selama status masih menunggu (FR-TKG-03/04).
+   Pengajuan yang ditujukan kepadanya diputuskan lewat
+   `PUT /tukar-giliran/:id/keputusan`; bila disetujui, penugasan berpindah
+   otomatis (FR-TKG-05/06).
+5. **Catatan Kejadian** — membuat catatan saat ronda; foto dipilih di
+   aplikasi dan disimpan lokal (server hanya menyimpan nama berkas);
+   mengubah/menghapus hanya catatan milik sendiri, semua catatan warga
+   dapat dipantau (FR-CKJ-01…10).
+6. **Profil & Logout** — profil dari data akun; logout mencabut sesi di
+   server (FR-AUTH-06).
 
 ## Validasi
 
