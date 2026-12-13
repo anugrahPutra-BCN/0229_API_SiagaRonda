@@ -7,9 +7,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
-    "db:schema": "node db/apply-schema.js",
-    "db:seed": "node db/seed.js",
-    "db:setup": "npm run db:schema && npm run db:seed"
+    "db:seed": "node db/seed.js"
   },
   "engines": {
     "node": ">=20"

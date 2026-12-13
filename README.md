@@ -23,9 +23,14 @@ tukar giliran, catatan kejadian, rekap dan ekspor CSV.
 Prasyarat: Node.js 20+ dan MySQL 8 (atau MariaDB XAMPP).
 
 ```bash
+# 1. Impor skema ke MySQL (membuat database `siagaronda` + 5 tabel):
+#    phpMyAdmin: tab SQL/Import → pilih db/schema.sql, atau lewat CLI:
+mysql -u root < db/schema.sql
+
+# 2. Siapkan dan jalankan aplikasi:
 npm install
 copy .env.example .env    # Windows — isi kredensial DB dan secret JWT
-npm run db:setup          # buat skema 5 tabel + seed akun
+npm run db:seed           # akun ketuart + warga01–warga08
 npm run dev
 ```
 
@@ -60,7 +65,6 @@ Hapus jadwal ikut menghapus `kehadiran` dan `tukar_giliran` terkait
 api/
 ├── db/
 │   ├── schema.sql
-│   ├── apply-schema.js
 │   └── seed.js
 ├── src/
 │   ├── config/
@@ -105,8 +109,7 @@ api/
 | Folder / Berkas | Fungsi |
 |---|---|
 | `db/` | Skema database dan data awal |
-| `db/schema.sql` | Definisi 5 tabel MySQL sesuai SRS B.4.1 (foreign key, unique constraint); dijalankan oleh `npm run db:schema` |
-| `db/apply-schema.js` | Penerap schema.sql ke server MySQL (`npm run db:schema`) |
+| `db/schema.sql` | Definisi 5 tabel MySQL sesuai SRS B.4.1 (foreign key, unique constraint); diimpor manual ke MySQL saat penyiapan awal (phpMyAdmin atau CLI) |
 | `db/seed.js` | Membuat akun awal: 1 Ketua RT (`ketuart`) dan 8 warga (`warga01`–`warga08`); `npm run db:seed`, tambah `-- --reset` untuk mengatur ulang kata sandi seed |
 | `src/config/` | Konfigurasi terpusat (tidak ada nilai tersebar di kode) |
 | `src/config/db.js` | Connection pool MySQL (`mysql2`) dengan zona waktu WIB per koneksi |
@@ -133,7 +136,7 @@ api/
 | `src/utils/http-error.js` | Kelas error HTTP agar controller cukup melempar status + pesan |
 | `src/utils/async-handler.js` | Pembungkus try/catch untuk handler async |
 | `src/index.js` | Entry point Express: CORS, parsing JSON, endpoint `/health`, dan pemasangan semua route (dengan dan tanpa prefix `/api`) |
-| `package.json` | Dependensi proyek dan skrip npm (`start`, `dev`, `db:schema`, `db:seed`, `db:setup`) |
+| `package.json` | Dependensi proyek dan skrip npm (`start`, `dev`, `db:seed`) |
 | `package-lock.json` | Kunci versi dependensi persis hasil `npm install` |
 | `.env.example` | Contoh variabel lingkungan yang wajib diisi (tanpa nilai asli) |
 | `.env` | Nilai lingkungan asli milik pengembang lokal; tidak masuk git (lihat `.gitignore`) |

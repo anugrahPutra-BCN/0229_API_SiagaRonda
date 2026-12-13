@@ -109,6 +109,6 @@ async function main() {
 
 main().catch((error) => {
   console.error('[seed] gagal:', error.message);
-  console.error('Jalankan "npm run db:schema" lebih dulu dan pastikan MySQL aktif.');
+  console.error('Impor db/schema.sql ke MySQL dulu (phpMyAdmin atau mysql < db/schema.sql), lalu jalankan ulang.');
   process.exitCode = 1;
 });
