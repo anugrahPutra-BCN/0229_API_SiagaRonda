@@ -7,7 +7,5 @@ const router = express.Router();
 router.use(authenticate, authorize('ketua_rt'));
 
 router.get('/', controller.rekap);
-router.get('/detail', controller.detail);
-router.get('/export', controller.exportCsv);
 
 module.exports = router;

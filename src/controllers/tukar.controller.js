@@ -200,83 +200,6 @@ const list = asyncHandler(async (req, res) => {
   return res.json({ status: 'ok', data: rows.map(serialize) });
 });
 
-const detail = asyncHandler(async (req, res) => {
-  const id = parseId(req.params.id, 'ID pengajuan');
-  const row = await getRow(pool, id);
-  if (!row) throw new HttpError(404, 'Pengajuan tukar giliran tidak ditemukan.');
-
-  if (
-    req.user.role !== 'ketua_rt' &&
-    Number(row.id_pengaju) !== Number(req.user.sub) &&
-    Number(row.id_pengganti) !== Number(req.user.sub)
-  ) {
-    throw new HttpError(403, 'Anda tidak berhak melihat pengajuan ini.');
-  }
-
-  return res.json({ status: 'ok', data: serialize(row) });
-});
-
-/**
- * GET /api/tukar-giliran/kandidat/:jadwalId
- * Daftar warga yang dapat menjadi calon pengganti untuk sebuah jadwal.
- */
-const kandidat = asyncHandler(async (req, res) => {
-  const jadwalId = parseId(req.params.jadwalId, 'ID jadwal');
-
-  const jadwal = await getJadwal(pool, jadwalId);
-  if (!jadwal) throw new HttpError(404, 'Jadwal ronda tidak ditemukan.');
-
-  if (req.user.role === 'warga') {
-    const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
-    if (!pesertaIds.includes(Number(req.user.sub))) {
-      throw new HttpError(403, 'Jadwal ini bukan tanggung jawab Anda.');
-    }
-  }
-
-  const tanggal = dateOnly(jadwal.tanggal);
-
-  const [wargaRows] = await pool.execute(
-    `SELECT u.id_user, u.nama, u.username, u.no_hp
-       FROM users u
-      WHERE u.role = 'warga'
-        AND u.aktif = 1
-        AND u.id_user <> ?
-      ORDER BY u.nama ASC`,
-    [req.user.sub]
-  );
-
-  const [sehariRows] = await pool.execute(
-    `SELECT peserta_ids FROM jadwal_ronda
-      WHERE tanggal = ? AND shift = ?`,
-    [tanggal, jadwal.shift]
-  );
-  const occupied = new Set();
-  for (const row of sehariRows) {
-    for (const userId of parsePesertaIds(row.peserta_ids)) occupied.add(userId);
-  }
-
-  const rows = wargaRows
-    .filter((user) => !occupied.has(Number(user.id_user)))
-    .map((user) => ({
-      id: user.id_user,
-      nama: user.nama,
-      username: user.username,
-      noHp: user.no_hp,
-    }));
-
-  return res.json({
-    status: 'ok',
-    data: {
-      jadwal: {
-        id: jadwal.id_jadwal,
-        tanggal,
-        shift: jadwal.shift,
-      },
-      kandidat: rows,
-    },
-  });
-});
-
 const create = asyncHandler(async (req, res) => {
   const body = req.body || {};
   const jadwalId = parseId(body.jadwalId ?? body.id_jadwal, 'ID jadwal');
@@ -596,4 +519,4 @@ const tolak = asyncHandler(async (req, res) => {
   }
 });
 
-module.exports = { list, detail, kandidat, create, update, remove, setujui, tolak };
+module.exports = { list, create, update, remove, setujui, tolak };

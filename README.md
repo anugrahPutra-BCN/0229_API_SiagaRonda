@@ -133,24 +133,26 @@ pengguna login ulang (FR-AUTH-05).
 | POST | `/api/auth/login` | Publik | Login username + password |
 | POST | `/api/auth/refresh` | Publik | Rotasi refresh token |
 | POST | `/api/auth/logout` | Publik | Cabut refresh token di server |
-| GET | `/api/auth/me` | Login | Profil pengguna aktif |
 
-### Warga — Ketua RT saja
+### Warga
 
-| Method | Endpoint | Keterangan |
-|---|---|---|
-| GET | `/api/warga?search=&includeInactive=1` | Daftar + pencarian |
-| POST | `/api/warga` | Tambah warga sekaligus akun login |
-| GET | `/api/warga/:id` | Detail |
-| PUT | `/api/warga/:id` | Ubah data |
-| DELETE | `/api/warga/:id` | Hapus / nonaktifkan bila punya riwayat |
+| Method | Endpoint | Akses | Keterangan |
+|---|---|---|---|
+| GET | `/api/warga?search=&includeInactive=1` | Ketua RT; warga: daftar dasar | Daftar + pencarian |
+| POST | `/api/warga` | Ketua RT | Tambah warga sekaligus akun login |
+| GET | `/api/warga/:id` | Ketua RT | Detail |
+| PUT | `/api/warga/:id` | Ketua RT | Ubah data |
+| DELETE | `/api/warga/:id` | Ketua RT | Hapus / nonaktifkan bila punya riwayat |
+
+> Sebagai warga, `GET /api/warga` hanya mengembalikan daftar dasar
+> (`id`, `nama`, `username`) warga aktif untuk memilih calon pengganti
+> pada formulir tukar giliran. Pengelolaan data warga tetap Ketua RT.
 
 ### Jadwal Ronda
 
 | Method | Endpoint | Akses | Keterangan |
 |---|---|---|---|
-| GET | `/api/jadwal?tanggal=&shift=&status=&search=` | Ketua RT | Daftar + pencarian |
-| GET | `/api/jadwal/saya` | Login | Jadwal milik pengguna |
+| GET | `/api/jadwal?tanggal=&shift=&status=&search=` | Login | Daftar jadwal (Ketua RT: semua; warga: miliknya) + pencarian |
 | GET | `/api/jadwal/:id` | Login | Detail (warga hanya jadwalnya) |
 | POST | `/api/jadwal` | Ketua RT | Buat jadwal + peserta |
 | PUT | `/api/jadwal/:id` | Ketua RT | Ubah jadwal/peserta |
@@ -160,10 +162,7 @@ pengguna login ulang (FR-AUTH-05).
 
 | Method | Endpoint | Akses | Keterangan |
 |---|---|---|---|
-| GET | `/api/kehadiran?jadwalId=&userId=&status=&tanggal=&periode=&search=` | Ketua RT | Daftar + pencarian |
-| GET | `/api/kehadiran/jadwal/:jadwalId` | Ketua RT | Peserta jadwal + statusnya |
-| GET | `/api/kehadiran/saya?periode=&status=` | Login | Riwayat sendiri |
-| GET | `/api/kehadiran/:id` | Ketua RT / pemilik | Detail |
+| GET | `/api/kehadiran?jadwalId=&userId=&status=&tanggal=&periode=&search=` | Login | Daftar kehadiran (Ketua RT: semua; warga: miliknya) + pencarian |
 | POST | `/api/kehadiran` | Ketua RT | Catat kehadiran |
 | PUT | `/api/kehadiran/:id` | Ketua RT | Ubah kehadiran |
 | DELETE | `/api/kehadiran/:id` | Ketua RT | Hapus kehadiran |
@@ -173,8 +172,6 @@ pengguna login ulang (FR-AUTH-05).
 | Method | Endpoint | Akses | Keterangan |
 |---|---|---|---|
 | GET | `/api/tukar-giliran?status=&peran=&jadwalId=&periode=&search=` | Login | Daftar sesuai hak akses |
-| GET | `/api/tukar-giliran/kandidat/:jadwalId` | Login | Calon pengganti yang tidak bentrok |
-| GET | `/api/tukar-giliran/:id` | Login | Detail pengajuan |
 | POST | `/api/tukar-giliran` | Warga | Ajukan tukar |
 | PUT | `/api/tukar-giliran/:id` | Warga pengaju | Ubah pengajuan (status masih menunggu) |
 | DELETE | `/api/tukar-giliran/:id` | Warga pengaju | Batalkan pengajuan |
@@ -193,13 +190,11 @@ pengguna login ulang (FR-AUTH-05).
 Foto tidak dikirim ke server; API hanya menyimpan `fotoNama`
 (FR-CKJ-07/10). Validasi format/ukuran foto dilakukan aplikasi Android.
 
-### Rekap & Ekspor — Ketua RT saja
+### Rekap & Ekspor
 
-| Method | Endpoint | Keterangan |
-|---|---|---|
-| GET | `/api/rekap?periode=YYYY-MM` | Ringkasan per warga |
-| GET | `/api/rekap/detail?periode=YYYY-MM` | Rincian penugasan |
-| GET | `/api/rekap/export?periode=YYYY-MM` | Isi CSV `rekap_ronda_YYYY-MM.csv`; periode kosong → `404` tanpa berkas (FR-REK-03/08) |
+| Method | Endpoint | Akses | Keterangan |
+|---|---|---|---|
+| GET | `/api/rekap?periode=YYYY-MM` | Ketua RT | Ringkasan per warga; tambah `&format=csv` untuk isi CSV `rekap_ronda_YYYY-MM.csv` (periode kosong → `404` tanpa berkas, FR-REK-08) |
 
 ## Alur Ketua RT
 
@@ -235,6 +230,7 @@ dibuat Ketua RT). PJ bukan role aplikasi dan tidak punya akun (SRS 3.4.1).
 | Peserta jadwal | Array ID warga pada kolom JSON `jadwal_ronda.peserta_ids`, divalidasi service layer | Kamus B.4.1 tidak memuat kolom penugasan; FR-JDW-01 mewajibkan penugasan; tabel tetap lima |
 | Sesi token | Satu sesi aktif per akun; klaim `ver` dicocokkan dengan `users.session_version` sehingga token sesi lama langsung `401` | FR-AUTH-05/06, NFR-SEC-07 |
 | Persetujuan tukar | Oleh **calon pengganti**; Ketua RT hanya memantau | FR-TKG-05/08, SRS B.5 no. 21 |
+| Daftar warga untuk pemilih pengganti | Warga membaca daftar dasar (`id`, `nama`, `username`) lewat `GET /warga`; pengelolaan data tetap Ketua RT | FR-TKG-01, FR-WRG-06 |
 | Hapus warga | Ditolak bila punya jadwal mendatang; bila punya riwayat, akun dinonaktifkan (`aktif=0`) | FR-WRG-04, SRS 3.2.2 langkah 8 |
 | Status kehadiran | `hadir`, `izin`, `sakit`, `tidak_hadir` | SRS tidak merinci nilai enum |
 | Foto & CSV | Hanya nama berkas/isi CSV yang melintasi API; berkas fisik di storage lokal perangkat | FR-CKJ-07, FR-REK-03 |

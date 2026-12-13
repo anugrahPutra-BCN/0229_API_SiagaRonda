@@ -153,6 +153,15 @@ const list = asyncHandler(async (req, res) => {
   const pesertaMap = await fetchPesertaMap(pool, rows);
   let data = rows.map((row) => serialize(row, pesertaMap.get(row.id_jadwal) || []));
 
+  // Warga hanya melihat jadwal yang memuat dirinya (FR-JDW-03);
+  // Ketua RT melihat seluruh jadwal (FR-JDW-02).
+  if (req.user.role === 'warga') {
+    const sub = Number(req.user.sub);
+    data = data.filter((row) =>
+      row.peserta.some((peserta) => Number(peserta.userId) === sub)
+    );
+  }
+
   const search = String(req.query.search || '').trim().toLowerCase();
   if (search) {
     data = data.filter((row) => {
@@ -169,25 +178,6 @@ const list = asyncHandler(async (req, res) => {
   }
 
   return res.json({ status: 'ok', data });
-});
-
-const listOwn = asyncHandler(async (req, res) => {
-  const userId = Number(req.user.sub);
-  const [rows] = await pool.execute(
-    `SELECT j.*
-       FROM jadwal_ronda j
-      ORDER BY j.tanggal DESC, j.shift ASC`
-  );
-
-  const ownRows = rows.filter((row) =>
-    parsePesertaIds(row.peserta_ids).includes(userId)
-  );
-  const pesertaMap = await fetchPesertaMap(pool, ownRows);
-
-  return res.json({
-    status: 'ok',
-    data: ownRows.map((row) => serialize(row, pesertaMap.get(row.id_jadwal) || [])),
-  });
 });
 
 const detail = asyncHandler(async (req, res) => {
@@ -396,4 +386,4 @@ const remove = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { list, listOwn, detail, create, update, remove };
+module.exports = { list, detail, create, update, remove };

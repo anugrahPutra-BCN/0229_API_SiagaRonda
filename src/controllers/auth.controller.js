@@ -201,35 +201,4 @@ async function logout(req, res, next) {
   }
 }
 
-/**
- * GET /api/auth/me
- * Memerlukan header Authorization: Bearer <accessToken>.
- */
-async function me(req, res, next) {
-  try {
-    const [rows] = await pool.execute(
-      `SELECT id_user, nama, username, no_hp, alamat_blok, role, aktif,
-              session_version
-         FROM users WHERE id_user = ? LIMIT 1`,
-      [req.user.sub]
-    );
-    const user = rows[0];
-
-    if (
-      !user ||
-      Number(user.aktif) !== 1 ||
-      Number(req.user.ver || 0) !== Number(user.session_version)
-    ) {
-      return res.status(401).json({
-        status: 'error',
-        message: 'Sesi sudah berakhir. Silakan login kembali.',
-      });
-    }
-
-    return res.json({ status: 'ok', data: publicUser(user) });
-  } catch (error) {
-    return next(error);
-  }
-}
-
-module.exports = { login, refresh, logout, me };
+module.exports = { login, refresh, logout };

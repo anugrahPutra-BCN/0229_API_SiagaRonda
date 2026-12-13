@@ -1,7 +1,7 @@
 const pool = require('../config/db');
 const asyncHandler = require('../utils/async-handler');
 const HttpError = require('../utils/http-error');
-const { dateOnly, todayWib, isValidPeriod } = require('../utils/datetime');
+const { todayWib, isValidPeriod } = require('../utils/datetime');
 const { toCsv } = require('../utils/csv');
 const { parsePesertaIds } = require('../utils/peserta');
 
@@ -141,6 +141,11 @@ async function buildRekap(periode) {
 
 const rekap = asyncHandler(async (req, res) => {
   const periode = resolvePeriode(req.query.periode);
+
+  if (String(req.query.format || '').toLowerCase() === 'csv') {
+    return exportCsv(req, res, periode);
+  }
+
   const result = await buildRekap(periode);
 
   return res.json({
@@ -152,59 +157,12 @@ const rekap = asyncHandler(async (req, res) => {
   });
 });
 
-/**
- * GET /api/rekap/detail?periode=YYYY-MM
- * Rincian setiap penugasan pada periode, termasuk status kehadirannya.
- */
-const detail = asyncHandler(async (req, res) => {
-  const periode = resolvePeriode(req.query.periode);
-  const jadwalRows = await fetchJadwalPeriode(pool, periode);
-  const kehadiranMap = await fetchKehadiranMap(
-    pool,
-    jadwalRows.map((row) => row.id_jadwal)
-  );
-
-  const allUserIds = new Set();
-  for (const jadwal of jadwalRows) {
-    for (const userId of parsePesertaIds(jadwal.peserta_ids)) allUserIds.add(userId);
-  }
-  const userMap = await fetchUserMap(pool, [...allUserIds]);
-
-  const hasil = [];
-  for (const jadwal of jadwalRows) {
-    const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
-    for (const userId of pesertaIds) {
-      const user = userMap.get(userId);
-      if (!user) continue;
-      const kehadiran = kehadiranMap.get(`${jadwal.id_jadwal}:${userId}`);
-      hasil.push({
-        tanggal: dateOnly(jadwal.tanggal),
-        shift: jadwal.shift,
-        pos: jadwal.pos,
-        jadwalStatus: jadwal.status,
-        userId,
-        nama: user.nama,
-        username: user.username,
-        statusKehadiran: kehadiran?.status_kehadiran || null,
-      });
-    }
-  }
-
-  hasil.sort((a, b) => {
-    if (a.tanggal !== b.tanggal) return a.tanggal < b.tanggal ? -1 : 1;
-    if (a.shift !== b.shift) return a.shift < b.shift ? -1 : 1;
-    return a.nama.localeCompare(b.nama);
-  });
-
-  return res.json({ status: 'ok', data: hasil });
-});
 
 /**
- * GET /api/rekap/export?periode=YYYY-MM
- * Menghasilkan CSV untuk disimpan aplikasi pada penyimpanan lokal perangkat.
+ * Isi CSV untuk disimpan aplikasi pada penyimpanan lokal perangkat.
+ * Dipanggil dari GET /api/rekap?periode=YYYY-MM&format=csv.
  */
-const exportCsv = asyncHandler(async (req, res) => {
-  const periode = resolvePeriode(req.query.periode);
+async function exportCsv(req, res, periode) {
   const result = await buildRekap(periode);
 
   if (result.ringkasan.kosong) {
@@ -257,6 +215,6 @@ const exportCsv = asyncHandler(async (req, res) => {
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
   res.setHeader('X-Rekap-Periode', periode);
   return res.send(csv);
-});
+}
 
-module.exports = { rekap, detail, exportCsv };
+module.exports = { rekap };

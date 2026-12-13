@@ -52,12 +52,20 @@ const list = asyncHandler(async (req, res) => {
   const conditions = [];
   const params = [];
 
+  // Warga hanya membaca riwayatnya sendiri (FR-ABS-03);
+  // Ketua RT membaca seluruh data (FR-ABS-02).
+  const isWarga = req.user.role === 'warga';
+  if (isWarga) {
+    conditions.push('k.id_user = ?');
+    params.push(req.user.sub);
+  }
+
   if (req.query.jadwalId !== undefined) {
     conditions.push('k.id_jadwal = ?');
     params.push(parseId(req.query.jadwalId, 'ID jadwal'));
   }
 
-  if (req.query.userId !== undefined) {
+  if (!isWarga && req.query.userId !== undefined) {
     conditions.push('k.id_user = ?');
     params.push(parseId(req.query.userId, 'ID warga'));
   }
@@ -105,131 +113,6 @@ const list = asyncHandler(async (req, res) => {
 
   const [rows] = await pool.execute(sql, params);
   return res.json({ status: 'ok', data: rows.map(serialize) });
-});
-
-const listOwn = asyncHandler(async (req, res) => {
-  const conditions = ['k.id_user = ?'];
-  const params = [req.user.sub];
-
-  if (req.query.status) {
-    conditions.push('k.status_kehadiran = ?');
-    params.push(requireEnum(req.query.status, STATUSES, 'Status kehadiran'));
-  }
-
-  if (req.query.periode) {
-    if (!isValidPeriod(req.query.periode)) {
-      throw new HttpError(400, 'Format periode harus YYYY-MM.');
-    }
-    conditions.push('j.tanggal >= ? AND j.tanggal < DATE_ADD(?, INTERVAL 1 MONTH)');
-    params.push(`${req.query.periode}-01`, `${req.query.periode}-01`);
-  }
-
-  const [rows] = await pool.execute(
-    `SELECT k.*, j.tanggal, j.shift, j.pos, j.status AS jadwal_status,
-            u.nama, u.username
-       FROM kehadiran k
-       JOIN jadwal_ronda j ON j.id_jadwal = k.id_jadwal
-       JOIN users u ON u.id_user = k.id_user
-      WHERE ${conditions.join(' AND ')}
-      ORDER BY j.tanggal DESC, j.shift ASC`,
-    params
-  );
-
-  return res.json({ status: 'ok', data: rows.map(serialize) });
-});
-
-const detail = asyncHandler(async (req, res) => {
-  const id = parseId(req.params.id, 'ID kehadiran');
-  const [rows] = await pool.execute(
-    `SELECT k.*, j.tanggal, j.shift, j.pos, j.status AS jadwal_status,
-            u.nama, u.username
-       FROM kehadiran k
-       JOIN jadwal_ronda j ON j.id_jadwal = k.id_jadwal
-       JOIN users u ON u.id_user = k.id_user
-      WHERE k.id_kehadiran = ? LIMIT 1`,
-    [id]
-  );
-  const row = rows[0];
-  if (!row) throw new HttpError(404, 'Data kehadiran tidak ditemukan.');
-
-  if (req.user.role !== 'ketua_rt' && Number(row.id_user) !== Number(req.user.sub)) {
-    throw new HttpError(403, 'Anda tidak berhak melihat data kehadiran ini.');
-  }
-
-  return res.json({ status: 'ok', data: serialize(row) });
-});
-
-/**
- * GET /api/kehadiran/jadwal/:jadwalId
- * Menampilkan peserta sebuah jadwal beserta status kehadirannya.
- * Kehadiran yang belum dicatat ditampilkan dengan status null.
- */
-const byJadwal = asyncHandler(async (req, res) => {
-  const jadwalId = parseId(req.params.jadwalId, 'ID jadwal');
-  const jadwal = await findJadwal(pool, jadwalId);
-  if (!jadwal) throw new HttpError(404, 'Jadwal ronda tidak ditemukan.');
-
-  const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
-  if (pesertaIds.length === 0) {
-    return res.json({
-      status: 'ok',
-      data: {
-        jadwal: {
-          id: jadwal.id_jadwal,
-          tanggal: dateOnly(jadwal.tanggal),
-          shift: jadwal.shift,
-          pos: jadwal.pos,
-          status: jadwal.status,
-        },
-        peserta: [],
-      },
-    });
-  }
-
-  const [users] = await pool.query(
-    `SELECT id_user, nama, username
-       FROM users
-      WHERE id_user IN (?)
-      ORDER BY nama ASC`,
-    [pesertaIds]
-  );
-
-  const [kehadiranRows] = await pool.execute(
-    `SELECT k.*
-       FROM kehadiran k
-      WHERE k.id_jadwal = ?`,
-    [jadwalId]
-  );
-  const kehadiranMap = new Map(
-    kehadiranRows.map((row) => [Number(row.id_user), row])
-  );
-
-  return res.json({
-    status: 'ok',
-    data: {
-      jadwal: {
-        id: jadwal.id_jadwal,
-        tanggal: dateOnly(jadwal.tanggal),
-        shift: jadwal.shift,
-        pos: jadwal.pos,
-        status: jadwal.status,
-      },
-      peserta: users.map((user) => {
-        const row = kehadiranMap.get(Number(user.id_user));
-        return {
-          userId: user.id_user,
-          nama: user.nama,
-          username: user.username,
-          kehadiranId: row ? row.id_kehadiran : null,
-          status: row ? row.status_kehadiran : null,
-          statusLabel: row ? STATUS_LABELS[row.status_kehadiran] || row.status_kehadiran : 'Belum dicatat',
-          waktuPencatatan: row ? dateTime(row.waktu_pencatatan) : null,
-          createdAt: row ? dateTime(row.created_at) : null,
-          updatedAt: row ? dateTime(row.updated_at) : null,
-        };
-      }),
-    },
-  });
 });
 
 const create = asyncHandler(async (req, res) => {
@@ -339,4 +222,4 @@ const remove = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { list, listOwn, detail, byJadwal, create, update, remove };
+module.exports = { list, create, update, remove };

@@ -55,8 +55,6 @@ const routeMounts = [
   ['/api/kehadiran', kehadiranRoutes],
   ['/tukar-giliran', tukarRoutes],
   ['/api/tukar-giliran', tukarRoutes],
-  ['/tukar', tukarRoutes],
-  ['/api/tukar', tukarRoutes],
   ['/catatan', catatanRoutes],
   ['/api/catatan', catatanRoutes],
   ['/rekap', rekapRoutes],

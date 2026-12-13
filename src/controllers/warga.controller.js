@@ -58,6 +58,26 @@ async function ensureUsernameAvailable(connection, username, excludeId = null) {
 }
 
 const list = asyncHandler(async (req, res) => {
+  // Warga hanya menerima daftar dasar (id, nama, username) untuk
+  // memilih calon pengganti pada formulir tukar giliran (FR-TKG-01).
+  // Pengelolaan data warga tetap khusus Ketua RT (FR-WRG-06).
+  if (req.user.role === 'warga') {
+    const [rows] = await pool.execute(
+      `SELECT id_user, nama, username
+         FROM users
+        WHERE role = 'warga' AND aktif = 1
+        ORDER BY nama ASC`
+    );
+    return res.json({
+      status: 'ok',
+      data: rows.map((row) => ({
+        id: row.id_user,
+        nama: row.nama,
+        username: row.username,
+      })),
+    });
+  }
+
   const search = String(req.query.search || '').trim();
   const includeInactive =
     req.query.includeInactive === '1' ||

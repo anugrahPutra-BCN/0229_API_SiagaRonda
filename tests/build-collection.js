@@ -165,14 +165,14 @@ const authItems = [
     ],
   }),
   postmanItem({
-    name: '05. Profil Saya - Ketua RT (harap 200)',
+    name: '05. Sesi Ketua RT Valid di Endpoint Terproteksi (harap 200)',
     method: 'GET',
-    path: '/api/auth/me',
+    path: '/api/jadwal',
     token: 'ketua',
     expect: 200,
     script: [
       'var b = pm.response.json();',
-      'pm.test("Role ketua_rt", function () { pm.expect(b.data.role).to.eql("ketua_rt"); });',
+      'pm.test("Respons berupa array", function () { pm.expect(Array.isArray(b.data)).to.be.true; });',
     ],
   }),
   postmanItem({
@@ -202,7 +202,7 @@ const authItems = [
   postmanItem({
     name: '08. Access Token Lama Ditolak Setelah Refresh (harap 401)',
     method: 'GET',
-    path: '/api/auth/me',
+    path: '/api/jadwal',
     token: 'w3lama',
     expect: 401,
     desc: 'Sesi lama langsung dicabut, bukan menunggu access token kedaluwarsa.',
@@ -274,9 +274,9 @@ const wargaItems = [
     desc: 'FR-WRG-01. Sekaligus menyimpan idWarga1..idWarga4 dari data seed.',
   }),
   postmanItem({
-    name: '02. Warga Ditolak Melihat Data Warga (harap 403)',
+    name: '02. Warga Ditolak Melihat Detail Warga (harap 403)',
     method: 'GET',
-    path: '/api/warga',
+    path: '/api/warga/{{idWarga1}}',
     token: 'w1',
     expect: 403,
   }),
@@ -429,7 +429,7 @@ const jadwalItems = [
   postmanItem({
     name: '06. Warga 01 Melihat Jadwal Miliknya (harap 200)',
     method: 'GET',
-    path: '/api/jadwal/saya',
+    path: '/api/jadwal',
     token: 'w1',
     expect: 200,
     script: [
@@ -442,7 +442,7 @@ const jadwalItems = [
   postmanItem({
     name: '07. Warga 02 Tidak Melihat Jadwal Tersebut (harap 200)',
     method: 'GET',
-    path: '/api/jadwal/saya',
+    path: '/api/jadwal',
     token: 'w2',
     expect: 200,
     script: [
@@ -511,23 +511,23 @@ const kehadiranItems = [
     expect: 400,
   }),
   postmanItem({
-    name: '04. Status Peserta per Jadwal (harap 200)',
+    name: '04. Kehadiran per Jadwal (harap 200)',
     method: 'GET',
-    path: '/api/kehadiran/jadwal/{{idJadwal}}',
+    path: '/api/kehadiran?jadwalId={{idJadwal}}',
     token: 'ketua',
     expect: 200,
     script: [
       'var b = pm.response.json();',
-      'var w1 = b.data.peserta.filter(function (x) { return x.username === "warga01"; })[0];',
-      'var w3 = b.data.peserta.filter(function (x) { return x.username === "warga03"; })[0];',
+      'var w1 = b.data.filter(function (x) { return x.warga && x.warga.username === "warga01"; })[0];',
+      'var w3 = b.data.filter(function (x) { return x.warga && x.warga.username === "warga03"; })[0];',
       'pm.test("Warga 01 hadir", function () { pm.expect(w1.status).to.eql("hadir"); });',
-      'pm.test("Warga 03 belum dicatat", function () { pm.expect(w3.status).to.eql(null); });',
+      'pm.test("Warga 03 belum tercatat", function () { pm.expect(w3).to.be.undefined; });',
     ],
   }),
   postmanItem({
     name: '05. Riwayat Kehadiran Warga 01 (harap 200)',
     method: 'GET',
-    path: '/api/kehadiran/saya',
+    path: '/api/kehadiran',
     token: 'w1',
     expect: 200,
     script: [
@@ -538,7 +538,7 @@ const kehadiranItems = [
   postmanItem({
     name: '06. Riwayat Warga 02 Masih Kosong (harap 200)',
     method: 'GET',
-    path: '/api/kehadiran/saya',
+    path: '/api/kehadiran',
     token: 'w2',
     expect: 200,
     script: [
@@ -547,11 +547,16 @@ const kehadiranItems = [
     ],
   }),
   postmanItem({
-    name: '07. Warga Ditolak Melihat Semua Kehadiran (harap 403)',
+    name: '07. Warga Hanya Melihat Kehadiran Sendiri (harap 200)',
     method: 'GET',
     path: '/api/kehadiran',
     token: 'w1',
-    expect: 403,
+    expect: 200,
+    script: [
+      'var b = pm.response.json();',
+      'var target = Number(pm.environment.get("idWarga1"));',
+      'pm.test("Semua baris milik warga01", function () { pm.expect(b.data.every(function (x) { return Number(x.userId) === target; })).to.be.true; });',
+    ],
   }),
 ];
 
@@ -560,17 +565,15 @@ const kehadiranItems = [
 // --------------------------------------------------------------------------
 const tukarItems = [
   postmanItem({
-    name: '01. Kandidat Pengganti (harap 200)',
+    name: '01. Daftar Warga Dasar untuk Pemilih Pengganti (harap 200)',
     method: 'GET',
-    path: '/api/tukar-giliran/kandidat/{{idJadwal}}',
+    path: '/api/warga',
     token: 'w1',
     expect: 200,
     script: [
       'var b = pm.response.json();',
-      'var nama = b.data.kandidat.map(function (x) { return x.username; });',
-      'pm.test("Warga 02 adalah kandidat", function () { pm.expect(nama.indexOf("warga02") >= 0).to.be.true; });',
-      'pm.test("Pengaju tidak ikut", function () { pm.expect(nama.indexOf("warga01") < 0).to.be.true; });',
-      'pm.test("Peserta lain tidak ikut", function () { pm.expect(nama.indexOf("warga03") < 0).to.be.true; });',
+      'var nama = b.data.map(function (x) { return x.username; });',
+      'pm.test("Warga 02 tersedia sebagai pilihan", function () { pm.expect(nama.indexOf("warga02") >= 0).to.be.true; });',
     ],
   }),
   postmanItem({
@@ -666,12 +669,12 @@ const tukarItems = [
   postmanItem({
     name: '09. Kehadiran Ikut Pindah ke Pengganti (harap 200)',
     method: 'GET',
-    path: '/api/kehadiran/jadwal/{{idJadwal}}',
+    path: '/api/kehadiran?jadwalId={{idJadwal}}',
     token: 'ketua',
     expect: 200,
     script: [
       'var b = pm.response.json();',
-      'var w2 = b.data.peserta.filter(function (x) { return x.username === "warga02"; })[0];',
+      'var w2 = b.data.filter(function (x) { return x.warga && x.warga.username === "warga02"; })[0];',
       'pm.test("Warga 02 tercatat hadir", function () { pm.expect(w2.status).to.eql("hadir"); });',
     ],
   }),
@@ -805,14 +808,15 @@ const rekapItems = [
     desc: 'FR-REK-01..03.',
   }),
   postmanItem({
-    name: '02. Rekap Detail Penugasan (harap 200)',
+    name: '02. Periode Kosong Ditandai Kosong (harap 200)',
     method: 'GET',
-    path: '/api/rekap/detail?periode={{periodeUji}}',
+    path: '/api/rekap?periode=2030-01',
     token: 'ketua',
     expect: 200,
     script: [
       'var b = pm.response.json();',
-      'pm.test("Dua penugasan", function () { pm.expect(b.data.length).to.eql(2); });',
+      'pm.test("Ringkasan kosong", function () { pm.expect(b.data.ringkasan.kosong).to.be.true; });',
+      'pm.test("Total tugas nol", function () { pm.expect(b.data.ringkasan.totalTugas).to.eql(0); });',
     ],
   }),
   postmanItem({
@@ -825,7 +829,7 @@ const rekapItems = [
   postmanItem({
     name: '04. Ekspor CSV (harap 200)',
     method: 'GET',
-    path: '/api/rekap/export?periode={{periodeUji}}',
+    path: '/api/rekap?periode={{periodeUji}}&format=csv',
     token: 'ketua',
     expect: 200,
     script: [
@@ -841,7 +845,7 @@ const rekapItems = [
   postmanItem({
     name: '05. Periode Kosong Tidak Membuat Berkas (harap 404)',
     method: 'GET',
-    path: '/api/rekap/export?periode=2030-01',
+    path: '/api/rekap?periode=2030-01&format=csv',
     token: 'ketua',
     expect: 404,
     script: [
@@ -1022,7 +1026,7 @@ const lainItems = [
   postmanItem({
     name: '04. Access Token Setelah Logout Ditolak (harap 401)',
     method: 'GET',
-    path: '/api/auth/me',
+    path: '/api/jadwal',
     token: 'w3',
     expect: 401,
     desc: 'Logout langsung mengakhiri sesi, access token lama tidak dapat dipakai.',

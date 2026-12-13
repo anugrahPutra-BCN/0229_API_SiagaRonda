@@ -1,6 +1,6 @@
 {
   "info": {
-    "_postman_id": "ff6729fb-d049-423b-a22a-9b0a03d0262a",
+    "_postman_id": "c076c376-72d4-40ae-90fa-629ddc642cad",
     "name": "SiagaRonda API",
     "description": "Koleksi pengujian end-to-end API SiagaRonda (60+ skenario SRS).\n\nPrasyarat: MySQL aktif, jalankan `npm run db:setup` (seed ulang), lalu `npm start`.\nImpor juga environment `SiagaRonda.postman_environment.json`, lalu jalankan folder 01 s.d. 09 secara berurutan.\nDi Postman gunakan Collection Runner; token dan ID akan terisi otomatis.\nDi Thunder Client, impor kedua berkas JSON ini (mendukung format Postman).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
@@ -226,7 +226,7 @@
           }
         },
         {
-          "name": "05. Profil Saya - Ketua RT (harap 200)",
+          "name": "05. Sesi Ketua RT Valid di Endpoint Terproteksi (harap 200)",
           "event": [
             {
               "listen": "test",
@@ -237,7 +237,7 @@
                   "  pm.expect(pm.response.code).to.eql(200);",
                   "});",
                   "var b = pm.response.json();",
-                  "pm.test(\"Role ketua_rt\", function () { pm.expect(b.data.role).to.eql(\"ketua_rt\"); });"
+                  "pm.test(\"Respons berupa array\", function () { pm.expect(Array.isArray(b.data)).to.be.true; });"
                 ]
               }
             }
@@ -252,14 +252,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/auth/me",
+              "raw": "{{baseUrl}}/api/jadwal",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "auth",
-                "me"
+                "jadwal"
               ]
             }
           }
@@ -389,14 +388,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/auth/me",
+              "raw": "{{baseUrl}}/api/jadwal",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "auth",
-                "me"
+                "jadwal"
               ]
             },
             "description": "Sesi lama langsung dicabut, bukan menunggu access token kedaluwarsa."
@@ -606,7 +604,7 @@
           }
         },
         {
-          "name": "02. Warga Ditolak Melihat Data Warga (harap 403)",
+          "name": "02. Warga Ditolak Melihat Detail Warga (harap 403)",
           "event": [
             {
               "listen": "test",
@@ -630,13 +628,14 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/warga",
+              "raw": "{{baseUrl}}/api/warga/{{idWarga1}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "warga"
+                "warga",
+                "{{idWarga1}}"
               ]
             }
           }
@@ -1168,14 +1167,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/jadwal/saya",
+              "raw": "{{baseUrl}}/api/jadwal",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "jadwal",
-                "saya"
+                "jadwal"
               ]
             }
           }
@@ -1209,14 +1207,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/jadwal/saya",
+              "raw": "{{baseUrl}}/api/jadwal",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "jadwal",
-                "saya"
+                "jadwal"
               ]
             }
           }
@@ -1419,7 +1416,7 @@
           }
         },
         {
-          "name": "04. Status Peserta per Jadwal (harap 200)",
+          "name": "04. Kehadiran per Jadwal (harap 200)",
           "event": [
             {
               "listen": "test",
@@ -1430,10 +1427,10 @@
                   "  pm.expect(pm.response.code).to.eql(200);",
                   "});",
                   "var b = pm.response.json();",
-                  "var w1 = b.data.peserta.filter(function (x) { return x.username === \"warga01\"; })[0];",
-                  "var w3 = b.data.peserta.filter(function (x) { return x.username === \"warga03\"; })[0];",
+                  "var w1 = b.data.filter(function (x) { return x.warga && x.warga.username === \"warga01\"; })[0];",
+                  "var w3 = b.data.filter(function (x) { return x.warga && x.warga.username === \"warga03\"; })[0];",
                   "pm.test(\"Warga 01 hadir\", function () { pm.expect(w1.status).to.eql(\"hadir\"); });",
-                  "pm.test(\"Warga 03 belum dicatat\", function () { pm.expect(w3.status).to.eql(null); });"
+                  "pm.test(\"Warga 03 belum tercatat\", function () { pm.expect(w3).to.be.undefined; });"
                 ]
               }
             }
@@ -1448,15 +1445,19 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/kehadiran/jadwal/{{idJadwal}}",
+              "raw": "{{baseUrl}}/api/kehadiran?jadwalId={{idJadwal}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "kehadiran",
-                "jadwal",
-                "{{idJadwal}}"
+                "kehadiran"
+              ],
+              "query": [
+                {
+                  "key": "jadwalId",
+                  "value": "{{idJadwal}}"
+                }
               ]
             }
           }
@@ -1488,14 +1489,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/kehadiran/saya",
+              "raw": "{{baseUrl}}/api/kehadiran",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "kehadiran",
-                "saya"
+                "kehadiran"
               ]
             }
           }
@@ -1527,29 +1527,31 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/kehadiran/saya",
+              "raw": "{{baseUrl}}/api/kehadiran",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "kehadiran",
-                "saya"
+                "kehadiran"
               ]
             }
           }
         },
         {
-          "name": "07. Warga Ditolak Melihat Semua Kehadiran (harap 403)",
+          "name": "07. Warga Hanya Melihat Kehadiran Sendiri (harap 200)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"HTTP 403\", function () {",
-                  "  pm.expect(pm.response.code).to.eql(403);",
-                  "});"
+                  "pm.test(\"HTTP 200\", function () {",
+                  "  pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "var b = pm.response.json();",
+                  "var target = Number(pm.environment.get(\"idWarga1\"));",
+                  "pm.test(\"Semua baris milik warga01\", function () { pm.expect(b.data.every(function (x) { return Number(x.userId) === target; })).to.be.true; });"
                 ]
               }
             }
@@ -1581,7 +1583,7 @@
       "name": "05. Tukar Giliran",
       "item": [
         {
-          "name": "01. Kandidat Pengganti (harap 200)",
+          "name": "01. Daftar Warga Dasar untuk Pemilih Pengganti (harap 200)",
           "event": [
             {
               "listen": "test",
@@ -1592,10 +1594,8 @@
                   "  pm.expect(pm.response.code).to.eql(200);",
                   "});",
                   "var b = pm.response.json();",
-                  "var nama = b.data.kandidat.map(function (x) { return x.username; });",
-                  "pm.test(\"Warga 02 adalah kandidat\", function () { pm.expect(nama.indexOf(\"warga02\") >= 0).to.be.true; });",
-                  "pm.test(\"Pengaju tidak ikut\", function () { pm.expect(nama.indexOf(\"warga01\") < 0).to.be.true; });",
-                  "pm.test(\"Peserta lain tidak ikut\", function () { pm.expect(nama.indexOf(\"warga03\") < 0).to.be.true; });"
+                  "var nama = b.data.map(function (x) { return x.username; });",
+                  "pm.test(\"Warga 02 tersedia sebagai pilihan\", function () { pm.expect(nama.indexOf(\"warga02\") >= 0).to.be.true; });"
                 ]
               }
             }
@@ -1610,15 +1610,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/tukar-giliran/kandidat/{{idJadwal}}",
+              "raw": "{{baseUrl}}/api/warga",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "tukar-giliran",
-                "kandidat",
-                "{{idJadwal}}"
+                "warga"
               ]
             }
           }
@@ -1981,7 +1979,7 @@
                   "  pm.expect(pm.response.code).to.eql(200);",
                   "});",
                   "var b = pm.response.json();",
-                  "var w2 = b.data.peserta.filter(function (x) { return x.username === \"warga02\"; })[0];",
+                  "var w2 = b.data.filter(function (x) { return x.warga && x.warga.username === \"warga02\"; })[0];",
                   "pm.test(\"Warga 02 tercatat hadir\", function () { pm.expect(w2.status).to.eql(\"hadir\"); });"
                 ]
               }
@@ -1997,15 +1995,19 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/kehadiran/jadwal/{{idJadwal}}",
+              "raw": "{{baseUrl}}/api/kehadiran?jadwalId={{idJadwal}}",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "kehadiran",
-                "jadwal",
-                "{{idJadwal}}"
+                "kehadiran"
+              ],
+              "query": [
+                {
+                  "key": "jadwalId",
+                  "value": "{{idJadwal}}"
+                }
               ]
             }
           }
@@ -2500,7 +2502,7 @@
           }
         },
         {
-          "name": "02. Rekap Detail Penugasan (harap 200)",
+          "name": "02. Periode Kosong Ditandai Kosong (harap 200)",
           "event": [
             {
               "listen": "test",
@@ -2511,7 +2513,8 @@
                   "  pm.expect(pm.response.code).to.eql(200);",
                   "});",
                   "var b = pm.response.json();",
-                  "pm.test(\"Dua penugasan\", function () { pm.expect(b.data.length).to.eql(2); });"
+                  "pm.test(\"Ringkasan kosong\", function () { pm.expect(b.data.ringkasan.kosong).to.be.true; });",
+                  "pm.test(\"Total tugas nol\", function () { pm.expect(b.data.ringkasan.totalTugas).to.eql(0); });"
                 ]
               }
             }
@@ -2526,19 +2529,18 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/rekap/detail?periode={{periodeUji}}",
+              "raw": "{{baseUrl}}/api/rekap?periode=2030-01",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "rekap",
-                "detail"
+                "rekap"
               ],
               "query": [
                 {
                   "key": "periode",
-                  "value": "{{periodeUji}}"
+                  "value": "2030-01"
                 }
               ]
             }
@@ -2617,19 +2619,22 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/rekap/export?periode={{periodeUji}}",
+              "raw": "{{baseUrl}}/api/rekap?periode={{periodeUji}}&format=csv",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "rekap",
-                "export"
+                "rekap"
               ],
               "query": [
                 {
                   "key": "periode",
                   "value": "{{periodeUji}}"
+                },
+                {
+                  "key": "format",
+                  "value": "csv"
                 }
               ]
             },
@@ -2663,19 +2668,22 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/rekap/export?periode=2030-01",
+              "raw": "{{baseUrl}}/api/rekap?periode=2030-01&format=csv",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "rekap",
-                "export"
+                "rekap"
               ],
               "query": [
                 {
                   "key": "periode",
                   "value": "2030-01"
+                },
+                {
+                  "key": "format",
+                  "value": "csv"
                 }
               ]
             },
@@ -3352,14 +3360,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/auth/me",
+              "raw": "{{baseUrl}}/api/jadwal",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "api",
-                "auth",
-                "me"
+                "jadwal"
               ]
             },
             "description": "Logout langsung mengakhiri sesi, access token lama tidak dapat dipakai."

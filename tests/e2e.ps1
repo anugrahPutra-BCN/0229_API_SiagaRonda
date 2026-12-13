@@ -82,21 +82,21 @@ try {
   Check 'Refresh token menghasilkan token baru (200)' ($rotasi.ok -and $rotasi.body.data.accessToken)
   $rotasiLagi = Call POST '/api/auth/refresh' $null @{ refreshToken = $refreshLama }
   Check 'Refresh token lama ditolak setelah rotasi (401)' ($rotasiLagi.status -eq 401)
-  $aksesLama = Call GET '/api/auth/me' $t3
+  $aksesLama = Call GET '/api/jadwal' $t3
   Check 'Access token lama ditolak setelah rotasi (401)' ($aksesLama.status -eq 401)
   $t3 = $rotasi.body.data.accessToken
   $w3 = [pscustomobject]@{
     accessToken  = $t3
     refreshToken = $rotasi.body.data.refreshToken
   }
-  $aksesBaru = Call GET '/api/auth/me' $t3
+  $aksesBaru = Call GET '/api/jadwal' $t3
   Check 'Access token hasil rotasi dapat dipakai (200)' ($aksesBaru.ok)
 
   Write-Output '=== WARGA (CRUDS + guard) ==='
   $list = Call GET '/api/warga' $kt
   Check 'Ketua RT dapat melihat daftar warga' ($list.ok -and $list.body.data.Count -ge 8)
-  $denied = Call GET '/api/warga' $t1
-  Check 'Warga ditolak mengakses data warga (403)' ($denied.status -eq 403)
+  $denied = Call GET "/api/warga/$($w1.user.id)" $t1
+  Check 'Warga ditolak melihat detail data warga (403)' ($denied.status -eq 403)
 
   $createdWarga = Call POST '/api/warga' $kt @{
     nama = 'Warga Uji Otomatis'; username = 'wargauji'; password = 'Warga123!'
@@ -160,10 +160,10 @@ try {
   $jadwalAll = Call GET '/api/jadwal' $kt
   Check 'Ketua RT dapat melihat semua jadwal' ($jadwalAll.ok -and $jadwalAll.body.data.Count -ge 1)
 
-  $jadwalWarga = Call GET '/api/jadwal/saya' $t1
+  $jadwalWarga = Call GET '/api/jadwal' $t1
   Check 'Warga melihat jadwal miliknya' ($jadwalWarga.ok -and @($jadwalWarga.body.data | Where-Object { $_.id -eq $jadwalId }).Count -eq 1)
 
-  $jadwalLain = Call GET '/api/jadwal/saya' $t2
+  $jadwalLain = Call GET '/api/jadwal' $t2
   Check 'Warga lain tidak melihat jadwal tersebut' (@($jadwalLain.body.data | Where-Object { $_.id -eq $jadwalId }).Count -eq 0)
 
   $detailJadwal = Call GET "/api/jadwal/$jadwalId" $t3
@@ -185,23 +185,24 @@ try {
   }
   Check 'Kehadiran non-peserta ditolak (400)' ($catatNonPeserta.status -eq 400)
 
-  $perJadwal = Call GET "/api/kehadiran/jadwal/$jadwalId" $kt
-  $rowW1 = @($perJadwal.body.data.peserta | Where-Object { $_.username -eq 'warga01' })[0]
-  $rowW3 = @($perJadwal.body.data.peserta | Where-Object { $_.username -eq 'warga03' })[0]
-  Check 'Peserta jadwal tampil dengan status kehadiran' ($rowW1.status -eq 'hadir' -and $null -eq $rowW3.status)
+  $perJadwal = Call GET "/api/kehadiran?jadwalId=$jadwalId" $kt
+  $rowW1 = @($perJadwal.body.data | Where-Object { $_.warga.username -eq 'warga01' })[0]
+  $rowW3 = @($perJadwal.body.data | Where-Object { $_.warga.username -eq 'warga03' })[0]
+  Check 'Kehadiran peserta tampil pada daftar per jadwal' ($rowW1.status -eq 'hadir' -and $null -eq $rowW3)
 
-  $riwayat = Call GET '/api/kehadiran/saya' $t1
+  $riwayat = Call GET '/api/kehadiran' $t1
   Check 'Warga melihat riwayat kehadiran sendiri' ($riwayat.ok -and $riwayat.body.data.Count -eq 1)
-  $riwayatLain = Call GET '/api/kehadiran/saya' $t2
+  $riwayatLain = Call GET '/api/kehadiran' $t2
   Check 'Warga lain tidak melihat riwayat tersebut' ($riwayatLain.body.data.Count -eq 0)
 
   $kehadiranAll = Call GET '/api/kehadiran' $t1
-  Check 'Warga ditolak melihat seluruh kehadiran (403)' ($kehadiranAll.status -eq 403)
+  $kehadiranLuar = @($kehadiranAll.body.data | Where-Object { $_.userId -ne $ids['warga01'] }).Count
+  Check 'Warga hanya melihat kehadirannya sendiri' ($kehadiranAll.ok -and $kehadiranAll.body.data.Count -eq 1 -and $kehadiranLuar -eq 0)
 
   Write-Output '=== TUKAR GILIRAN ==='
-  $kandidat = Call GET "/api/tukar-giliran/kandidat/$jadwalId" $t1
-  $kandidatNames = @($kandidat.body.data.kandidat | ForEach-Object { $_.username })
-  Check 'Kandidat pengganti mengecualikan pengaju dan peserta' ($kandidat.ok -and $kandidatNames -contains 'warga02' -and -not ($kandidatNames -contains 'warga01') -and -not ($kandidatNames -contains 'warga03'))
+  $kandidat = Call GET '/api/warga' $t1
+  $kandidatNames = @($kandidat.body.data | ForEach-Object { $_.username })
+  Check 'Warga dapat melihat daftar dasar warga untuk pemilih pengganti' ($kandidat.ok -and ($kandidatNames -contains 'warga02'))
 
   $tukar = Call POST '/api/tukar-giliran' $t1 @{
     jadwalId = $jadwalId; penggantiId = $ids['warga02']; alasan = 'Ada acara keluarga'
@@ -230,8 +231,8 @@ try {
   $afterNames = @($jadwalAfter.body.data.peserta | ForEach-Object { $_.username })
   Check 'Persetujuan mengganti peserta pengaju dengan pengganti' (($afterNames -contains 'warga02') -and -not ($afterNames -contains 'warga01'))
 
-  $perJadwalAfter = Call GET "/api/kehadiran/jadwal/$jadwalId" $kt
-  $rowW2 = @($perJadwalAfter.body.data.peserta | Where-Object { $_.username -eq 'warga02' })[0]
+  $perJadwalAfter = Call GET "/api/kehadiran?jadwalId=$jadwalId" $kt
+  $rowW2 = @($perJadwalAfter.body.data | Where-Object { $_.warga.username -eq 'warga02' })[0]
   Check 'Data kehadiran ikut berpindah ke pengganti' ($rowW2.status -eq 'hadir')
 
   $tukarCancel = Call POST '/api/tukar-giliran' $t3 @{
@@ -275,8 +276,8 @@ try {
   $ringkasan = $rekap.body.data.ringkasan
   Check 'Ketua RT dapat melihat rekap periode' ($rekap.ok -and $ringkasan.totalTugas -eq 2 -and $ringkasan.hadir -eq 1 -and $ringkasan.belumDicatat -eq 1)
 
-  $rekapDetail = Call GET "/api/rekap/detail?periode=$periode" $kt
-  Check 'Rekap detail menampilkan penugasan' ($rekapDetail.ok -and $rekapDetail.body.data.Count -eq 2)
+  $rekapDetail = Call GET '/api/rekap?periode=2030-01' $kt
+  Check 'Periode tanpa data ditandai kosong pada rekap' ($rekapDetail.ok -and $rekapDetail.body.data.ringkasan.kosong -eq $true)
 
   $rekapWarga = Call GET "/api/rekap?periode=$periode" $t1
   Check 'Warga ditolak mengakses rekap (403)' ($rekapWarga.status -eq 403)
@@ -284,7 +285,7 @@ try {
   $csvPath = Join-Path $env:TEMP 'siagaronda_rekap_test.csv'
   $csvResp = $null
   try {
-    $csvResp = Invoke-WebRequest -Method GET -Uri "$base/api/rekap/export?periode=$periode" -Headers @{ Authorization = "Bearer $kt" } -UseBasicParsing -OutFile $csvPath
+    $csvResp = Invoke-WebRequest -Method GET -Uri "$base/api/rekap?periode=$periode&format=csv" -Headers @{ Authorization = "Bearer $kt" } -UseBasicParsing -OutFile $csvPath
     $csvStatus = 200
   } catch {
     $csvStatus = [int]$_.Exception.Response.StatusCode
@@ -293,7 +294,7 @@ try {
   $csvText = Get-Content -Raw -Encoding UTF8 $csvPath
   Check 'CSV berisi header dan data warga' ($csvText -like '*Nama,Username,Total Tugas*' -and $csvText -like '*warga02*' -and $csvText -like '*TOTAL*')
 
-  $emptyExport = Call GET '/api/rekap/export?periode=2030-01' $kt
+  $emptyExport = Call GET '/api/rekap?periode=2030-01&format=csv' $kt
   Check 'Periode kosong tidak membuat berkas (404)' ($emptyExport.status -eq 404 -and $emptyExport.body.message -like '*tidak dibuat*')
 
   Write-Output '=== ATURAN HAPUS ==='
@@ -343,7 +344,7 @@ try {
   $logout = Call POST '/api/auth/logout' $null @{ refreshToken = $w3.refreshToken }
   $refreshAfter = Call POST '/api/auth/refresh' $null @{ refreshToken = $w3.refreshToken }
   Check 'Logout mencabut refresh token (401)' ($logout.ok -and $refreshAfter.status -eq 401)
-  $meAfterLogout = Call GET '/api/auth/me' $t3
+  $meAfterLogout = Call GET '/api/jadwal' $t3
   Check 'Access token ditolak setelah logout (401)' ($meAfterLogout.status -eq 401)
 
   Write-Output ''
