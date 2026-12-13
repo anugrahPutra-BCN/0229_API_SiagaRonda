@@ -58,23 +58,92 @@ Hapus jadwal ikut menghapus `kehadiran` dan `tukar_giliran` terkait
 
 ```text
 api/
-├── db/            # schema.sql, apply-schema.js, seed.js
+├── db/
+│   ├── schema.sql
+│   ├── apply-schema.js
+│   └── seed.js
 ├── src/
-│   ├── config/    # db.js (pool MySQL), env.js, constants.js
-│   ├── controllers/   # auth, warga, jadwal, kehadiran, tukar, catatan, rekap
-│   ├── middleware/    # auth (JWT + role), error
-│   ├── routes/        # routing per grup endpoint
-│   ├── utils/         # jwt, datetime, csv, validasi, peserta
-│   └── index.js       # Express + /health
+│   ├── config/
+│   │   ├── constants.js
+│   │   ├── db.js
+│   │   └── env.js
+│   ├── controllers/
+│   │   ├── auth.controller.js
+│   │   ├── catatan.controller.js
+│   │   ├── jadwal.controller.js
+│   │   ├── kehadiran.controller.js
+│   │   ├── rekap.controller.js
+│   │   ├── tukar.controller.js
+│   │   └── warga.controller.js
+│   ├── middleware/
+│   │   ├── auth.js
+│   │   └── error.js
+│   ├── routes/
+│   │   ├── auth.routes.js
+│   │   ├── catatan.routes.js
+│   │   ├── jadwal.routes.js
+│   │   ├── kehadiran.routes.js
+│   │   ├── rekap.routes.js
+│   │   ├── tukar.routes.js
+│   │   └── warga.routes.js
+│   ├── utils/
+│   │   ├── async-handler.js
+│   │   ├── csv.js
+│   │   ├── datetime.js
+│   │   ├── http-error.js
+│   │   ├── jwt.js
+│   │   ├── peserta.js
+│   │   └── validate.js
+│   └── index.js
 ├── .env.example
+├── .gitignore
+├── package-lock.json
 ├── package.json
 └── README.md
 ```
 
+| Folder / Berkas | Fungsi |
+|---|---|
+| `db/` | Skema database dan data awal |
+| `db/schema.sql` | Definisi 5 tabel MySQL sesuai SRS B.4.1 (foreign key, unique constraint); dijalankan oleh `npm run db:schema` |
+| `db/apply-schema.js` | Penerap schema.sql ke server MySQL (`npm run db:schema`) |
+| `db/seed.js` | Membuat akun awal: 1 Ketua RT (`ketuart`) dan 8 warga (`warga01`–`warga08`); `npm run db:seed`, tambah `-- --reset` untuk mengatur ulang kata sandi seed |
+| `src/config/` | Konfigurasi terpusat (tidak ada nilai tersebar di kode) |
+| `src/config/db.js` | Connection pool MySQL (`mysql2`) dengan zona waktu WIB per koneksi |
+| `src/config/env.js` | Pembacaan `.env`: port, secret JWT, masa berlaku token, biaya bcrypt |
+| `src/config/constants.js` | Konstanta domain: daftar shift dan status (jadwal, kehadiran, tukar) beserta label tampilannya |
+| `src/controllers/` | Logika bisnis per modul: validasi input, query database, transaksi, dan pembentukan respons |
+| `src/controllers/auth.controller.js` | Login, refresh token (rotasi), logout (pencabutan token di server) |
+| `src/controllers/warga.controller.js` | CRUDS data warga + akun login warga; daftar dasar untuk role warga |
+| `src/controllers/jadwal.controller.js` | CRUDS jadwal ronda, validasi peserta dan anti-bentrok tanggal + shift |
+| `src/controllers/kehadiran.controller.js` | Pencatatan, perubahan, penghapusan, dan daftar kehadiran (Ketua RT: semua; warga: miliknya) |
+| `src/controllers/tukar.controller.js` | Pengajuan tukar giliran, perubahan/pembatalan oleh pengaju, keputusan oleh calon pengganti (transaksi penggantian peserta + kehadiran) |
+| `src/controllers/catatan.controller.js` | CRUDS catatan kejadian; hanya menyimpan nama berkas foto |
+| `src/controllers/rekap.controller.js` | Rekap kehadiran per periode (JSON) dan isi CSV untuk `format=csv` |
+| `src/routes/` | Pemetaan method + path ke controller, beserta pemasangan middleware autentikasi/role per endpoint; satu berkas per kelompok (auth, warga, jadwal, kehadiran, tukar, catatan, rekap) |
+| `src/middleware/` | Pemrosesan request lintas endpoint |
+| `src/middleware/auth.js` | `authenticate`: verifikasi JWT dan pencocokan versi sesi; `authorize`: batas role (Ketua RT / Warga) |
+| `src/middleware/error.js` | Handler endpoint tidak dikenal (404) dan error handler terpusat (respons JSON) |
+| `src/utils/` | Helper bersama yang dipakai banyak controller |
+| `src/utils/jwt.js` | Penandatanganan/verifikasi access & refresh token, hash token (SHA-256) |
+| `src/utils/datetime.js` | Format dan validasi tanggal/periode dalam WIB |
+| `src/utils/validate.js` | Validasi input: `parseId`, `requireText`/`optionalText`, `requireEnum` |
+| `src/utils/peserta.js` | Normalisasi dan parsing daftar peserta jadwal (`peserta_ids`) |
+| `src/utils/csv.js` | Perakitan teks CSV (termasuk escaping) untuk ekspor rekap |
+| `src/utils/http-error.js` | Kelas error HTTP agar controller cukup melempar status + pesan |
+| `src/utils/async-handler.js` | Pembungkus try/catch untuk handler async |
+| `src/index.js` | Entry point Express: CORS, parsing JSON, endpoint `/health`, dan pemasangan semua route (dengan dan tanpa prefix `/api`) |
+| `package.json` | Dependensi proyek dan skrip npm (`start`, `dev`, `db:schema`, `db:seed`, `db:setup`) |
+| `package-lock.json` | Kunci versi dependensi persis hasil `npm install` |
+| `.env.example` | Contoh variabel lingkungan yang wajib diisi (tanpa nilai asli) |
+| `.env` | Nilai lingkungan asli milik pengembang lokal; tidak masuk git (lihat `.gitignore`) |
+| `.gitignore` | Berkas/folder yang dikecualikan dari git (`node_modules/`, `.env`, log) |
+| `README.md` | Dokumentasi repo ini |
+
 ## Daftar Endpoint
 
-Path mengikuti SRS B.5; server juga melayani path yang sama tanpa prefix
-`/api` (mis. `POST /auth/login`). Semua endpoint selain auth dan health
+Tabel memakai path persis SRS B.5; server juga melayani path yang sama
+dengan prefix `/api` (mis. `/api/auth/login`). Semua endpoint selain auth dan health
 memerlukan header `Authorization: Bearer <accessToken>`.
 
 Respons: berhasil `{ "status": "ok", "data": {} }`, gagal
