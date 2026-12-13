@@ -59,6 +59,19 @@ Lima tabel MySQL 8 dengan nama kolom persis kamus data SRS B.4.1
 Hapus jadwal ikut menghapus `kehadiran` dan `tukar_giliran` terkait
 (`ON DELETE CASCADE`, FR-JDW-05).
 
+## Progress Mingguan
+
+| Pertemuan | Minggu | Fokus | Status |
+|---|---|---|---|
+| 9 | — | Analisis kebutuhan berdasarkan SRS | ✅ |
+| 10 | — | Perancangan alur use case & hak akses | ✅ |
+| 11 | — | Perancangan ERD & kontrak REST API | ✅ |
+| 12 | 12 | Penyiapan lingkungan; fondasi API: skema, seed, auth, seluruh CRUDS, rekap CSV, uji end-to-end (6 Des) | ✅ |
+| 13 | 13 | Penyempurnaan sesuai SRS: refactor tepat 5 tabel, hardening token, penyelarasan nama kolom dan endpoint B.5 (8 & 13 Des) | ✅ |
+| 14 | 14 | Integrasi API dengan aplikasi Android (repo mobile) | ⬜ |
+| 15 | 15 | Pengujian integrasi & perbaikan | ⬜ |
+| 16 | 16 | Finalisasi, dokumentasi, demo | ⬜ |
+
 ## Struktur Repositori
 
 ```text
