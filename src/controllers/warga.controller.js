@@ -44,6 +44,14 @@ function validatePassword(value, label = 'Kata sandi') {
   return value;
 }
 
+function validateNoHp(value) {
+  const noHp = requireText(value, 'No. HP', { max: 20 });
+  if (!/^[0-9]+$/.test(noHp)) {
+    throw new HttpError(400, 'No. HP hanya boleh berisi angka.');
+  }
+  return noHp;
+}
+
 async function ensureUsernameAvailable(connection, username, excludeId = null) {
   const params = [username];
   let sql = 'SELECT id_user FROM users WHERE username = ?';
@@ -123,7 +131,7 @@ const create = asyncHandler(async (req, res) => {
   const nama = requireText(body.nama, 'Nama', { max: 100 });
   const username = validateUsername(body.username);
   const password = validatePassword(body.password, 'Kata sandi awal');
-  const noHp = requireText(body.noHp ?? body.no_hp, 'No. HP', { max: 20 });
+  const noHp = validateNoHp(body.noHp ?? body.no_hp);
   const alamat = requireText(
     body.alamat ?? body.alamatBlok ?? body.alamat_blok,
     'Alamat/blok',
@@ -178,7 +186,7 @@ const update = asyncHandler(async (req, res) => {
     const noHp =
       body.noHp === undefined && body.no_hp === undefined
         ? existing.no_hp
-        : requireText(body.noHp ?? body.no_hp, 'No. HP', { max: 20 });
+        : validateNoHp(body.noHp ?? body.no_hp);
     const alamatInput =
       body.alamat ?? body.alamatBlok ?? body.alamat_blok;
     const alamat =
