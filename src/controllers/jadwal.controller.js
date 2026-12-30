@@ -162,7 +162,11 @@ const list = asyncHandler(async (req, res) => {
     );
   }
 
-  const search = String(req.query.search || '').trim().toLowerCase();
+  // Pencarian jadwal hanya untuk Ketua RT (FR-JDW-07); bagi Warga
+  // parameter search diabaikan dan daftarnya tetap terbatas jadwalnya.
+  const search = req.user.role === 'ketua_rt'
+    ? String(req.query.search || '').trim().toLowerCase()
+    : '';
   if (search) {
     data = data.filter((row) => {
       const haystack = [
