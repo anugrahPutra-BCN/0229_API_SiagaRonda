@@ -93,7 +93,9 @@ const list = asyncHandler(async (req, res) => {
     params.push(`${req.query.periode}-01`, `${req.query.periode}-01`);
   }
 
-  const search = String(req.query.search || '').trim();
+  // Pencarian kehadiran hanya untuk Ketua RT (FR-ABS-07); bagi Warga
+  // parameter search diabaikan dan riwayatnya tetap hanya miliknya.
+  const search = isWarga ? '' : String(req.query.search || '').trim();
   if (search) {
     conditions.push(
       `(u.nama LIKE ? OR u.username LIKE ? OR k.status_kehadiran LIKE ?
