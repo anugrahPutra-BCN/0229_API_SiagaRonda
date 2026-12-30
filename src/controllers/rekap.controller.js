@@ -46,20 +46,8 @@ async function fetchKehadiranMap(connection, jadwalIds) {
   return map;
 }
 
-async function fetchUserMap(connection, userIds) {
-  const map = new Map();
-  if (userIds.length === 0) return map;
-
-  const [rows] = await connection.query(
-    `SELECT id_user, nama, username
-       FROM users
-      WHERE id_user IN (?)`,
-    [userIds]
-  );
-  for (const row of rows) map.set(Number(row.id_user), row);
-  return map;
-}
-
+// Rekap hanya berupa ringkasan total per periode (SRS 3.7, FR-REK-01/02);
+// rincian per warga tidak diminta SRS sehingga tidak dibuat.
 async function buildRekap(periode) {
   const jadwalRows = await fetchJadwalPeriode(pool, periode);
   const kehadiranMap = await fetchKehadiranMap(
@@ -67,76 +55,34 @@ async function buildRekap(periode) {
     jadwalRows.map((row) => row.id_jadwal)
   );
 
-  const agregat = new Map();
+  const ringkasan = {
+    totalTugas: 0,
+    hadir: 0,
+    izin: 0,
+    sakit: 0,
+    tidakHadir: 0,
+    belumDicatat: 0,
+  };
+
   for (const jadwal of jadwalRows) {
     const pesertaIds = parsePesertaIds(jadwal.peserta_ids);
     for (const userId of pesertaIds) {
-      if (!agregat.has(userId)) {
-        agregat.set(userId, {
-          userId,
-          totalTugas: 0,
-          hadir: 0,
-          izin: 0,
-          sakit: 0,
-          tidakHadir: 0,
-          belumDicatat: 0,
-        });
-      }
-      const row = agregat.get(userId);
-      row.totalTugas += 1;
+      ringkasan.totalTugas += 1;
 
       const kehadiran = kehadiranMap.get(`${jadwal.id_jadwal}:${userId}`);
-      if (!kehadiran) row.belumDicatat += 1;
-      else if (kehadiran.status_kehadiran === 'hadir') row.hadir += 1;
-      else if (kehadiran.status_kehadiran === 'izin') row.izin += 1;
-      else if (kehadiran.status_kehadiran === 'sakit') row.sakit += 1;
-      else if (kehadiran.status_kehadiran === 'tidak_hadir') row.tidakHadir += 1;
+      if (!kehadiran) ringkasan.belumDicatat += 1;
+      else if (kehadiran.status_kehadiran === 'hadir') ringkasan.hadir += 1;
+      else if (kehadiran.status_kehadiran === 'izin') ringkasan.izin += 1;
+      else if (kehadiran.status_kehadiran === 'sakit') ringkasan.sakit += 1;
+      else if (kehadiran.status_kehadiran === 'tidak_hadir') ringkasan.tidakHadir += 1;
     }
   }
-
-  const userMap = await fetchUserMap(pool, [...agregat.keys()]);
-  const data = [...agregat.values()]
-    .map((row) => {
-      const user = userMap.get(row.userId);
-      return {
-        userId: row.userId,
-        nama: user?.nama || '(warga tidak ditemukan)',
-        username: user?.username || '',
-        totalTugas: row.totalTugas,
-        hadir: row.hadir,
-        izin: row.izin,
-        sakit: row.sakit,
-        tidakHadir: row.tidakHadir,
-        belumDicatat: row.belumDicatat,
-        persentaseKehadiran: persen(row.hadir, row.totalTugas),
-      };
-    })
-    .sort((a, b) => a.nama.localeCompare(b.nama));
-
-  const ringkasan = data.reduce(
-    (acc, row) => ({
-      totalTugas: acc.totalTugas + row.totalTugas,
-      hadir: acc.hadir + row.hadir,
-      izin: acc.izin + row.izin,
-      sakit: acc.sakit + row.sakit,
-      tidakHadir: acc.tidakHadir + row.tidakHadir,
-      belumDicatat: acc.belumDicatat + row.belumDicatat,
-    }),
-    {
-      totalTugas: 0,
-      hadir: 0,
-      izin: 0,
-      sakit: 0,
-      tidakHadir: 0,
-      belumDicatat: 0,
-    }
-  );
 
   ringkasan.totalJadwal = jadwalRows.length;
   ringkasan.persentaseKehadiran = persen(ringkasan.hadir, ringkasan.totalTugas);
   ringkasan.kosong = ringkasan.totalTugas === 0;
 
-  return { periode, data, ringkasan };
+  return { periode, ringkasan };
 }
 
 const rekap = asyncHandler(async (req, res) => {
@@ -174,8 +120,8 @@ async function exportCsv(req, res, periode) {
 
   const rows = [
     [
-      'Nama',
-      'Username',
+      'Periode',
+      'Total Jadwal',
       'Total Tugas',
       'Hadir',
       'Izin',
@@ -184,20 +130,9 @@ async function exportCsv(req, res, periode) {
       'Belum Dicatat',
       'Persentase Kehadiran (%)',
     ],
-    ...result.data.map((row) => [
-      row.nama,
-      row.username,
-      row.totalTugas,
-      row.hadir,
-      row.izin,
-      row.sakit,
-      row.tidakHadir,
-      row.belumDicatat,
-      row.persentaseKehadiran,
-    ]),
     [
-      'TOTAL',
-      '',
+      result.periode,
+      result.ringkasan.totalJadwal,
       result.ringkasan.totalTugas,
       result.ringkasan.hadir,
       result.ringkasan.izin,
